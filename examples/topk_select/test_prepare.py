@@ -1,11 +1,25 @@
 """Stage-one contracts, score-bit preservation and NPU key semantics."""
 
 import contextlib
+import os
+from pathlib import Path
+import sys
 
 import pytest
 import torch
 
-from .prepare import prepare_topk_inputs
+if __name__ == "__main__":
+    # The examples CI executes this file by path, outside its package. Let
+    # pytest import it as a package module and propagate the actual test result.
+    test_file = Path(__file__).resolve()
+    sys.path.insert(0, str(test_file.parents[2]))
+    os.environ["TILELANG_ASCEND_MODE"] = "Developer"
+    raise SystemExit(
+        pytest.main([str(test_file), "-q", f"--confcutdir={test_file.parent}"])
+    )
+
+else:
+    from .prepare import prepare_topk_inputs
 
 with contextlib.suppress(ImportError):
     import torch_npu  # noqa: F401

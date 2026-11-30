@@ -70,10 +70,12 @@ def build_window_keys(batch, vocab, groups, device_index):
                         with T.If(absolute[0] > T.int64(infinity)), T.Then():
                             keys[j] = T.int64(2 * sign - 1)
                     for j in T.serial(count):
+                        # Logical or lowers to OrNode; scalar bitwise_or is
+                        # not handled by the NPUIR Developer code generator.
                         with (
                             T.If(
                                 (start + j < Starts[row // groups])
-                                | (start + j >= Ends[row // groups])
+                                or (start + j >= Ends[row // groups])
                             ),
                             T.Then(),
                         ):

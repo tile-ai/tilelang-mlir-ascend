@@ -9,17 +9,28 @@ tests still run on CPU. The five variants and both input layouts are retained.
 
 import contextlib
 import math
+import os
+import sys
+from pathlib import Path
 
 import pytest
 import torch
 
-from .ops import (
-    LongRoPEFwdOp,
-    RoPEFwdOp,
-    RoPELlama31FwdOp,
-    RoPENeoxPositionIdsFwdOp,
-    YaRNFwdOp,
-)
+if __name__ == "__main__":
+    test_file = Path(__file__).resolve()
+    sys.path.insert(0, str(test_file.parents[2]))
+    os.environ["TILELANG_ASCEND_MODE"] = "Developer"
+    raise SystemExit(
+        pytest.main([str(test_file), "-vv", "-s", f"--confcutdir={test_file.parent}"])
+    )
+else:
+    from .ops import (
+        LongRoPEFwdOp,
+        RoPEFwdOp,
+        RoPELlama31FwdOp,
+        RoPENeoxPositionIdsFwdOp,
+        YaRNFwdOp,
+    )
 
 with contextlib.suppress(ImportError):
     import torch_npu  # noqa: F401

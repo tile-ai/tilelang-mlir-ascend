@@ -8,20 +8,29 @@ import contextlib
 import json
 import math
 import os
+import sys
 from pathlib import Path
 
 import pytest
 import torch
 
-from .w4a8 import (
-    FP8,
-    GEMMW4A8FwdOp,
-    _device_tables,
-    _host_tables,
-    _make_decode,
-    _make_dequant,
-    _validate,
-)
+if __name__ == "__main__":
+    test_file = Path(__file__).resolve()
+    sys.path.insert(0, str(test_file.parents[2]))
+    os.environ["TILELANG_ASCEND_MODE"] = "Expert"
+    raise SystemExit(
+        pytest.main([str(test_file), "-vv", "-s", f"--confcutdir={test_file.parent}"])
+    )
+else:
+    from .w4a8 import (
+        FP8,
+        GEMMW4A8FwdOp,
+        _device_tables,
+        _host_tables,
+        _make_decode,
+        _make_dequant,
+        _validate,
+    )
 
 with contextlib.suppress(ImportError):
     import torch_npu  # noqa: F401

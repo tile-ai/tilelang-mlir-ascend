@@ -12,7 +12,7 @@ exports. Their local counterparts are `w4a8.py` and `__init__.py`. The standalon
 ## Contract
 
 ```python
-from example.gemm_w4a8 import GEMMW4A8FwdOp
+from examples.gemm_w4a8 import GEMMW4A8FwdOp
 
 op = GEMMW4A8FwdOp(group_size=128)
 weight = op.repack(packed_weight)
@@ -75,10 +75,10 @@ Expert mode before importing TileLang:
 
 ```bash
 export TILELANG_ASCEND_MODE=Expert
-python -m pytest example/gemm_w4a8/test_w4a8.py -q
+python -m pytest examples/gemm_w4a8/test_w4a8.py -q
 
 # Large model shapes; requires sufficient host and device memory.
-RUN_W4A8_MANIFEST=1 python -m pytest example/gemm_w4a8/test_w4a8.py -q
+RUN_W4A8_MANIFEST=1 python -m pytest examples/gemm_w4a8/test_w4a8.py -q
 ```
 
 On the development host (CPU PyTorch 2.15.0): 376 tests pass, including all

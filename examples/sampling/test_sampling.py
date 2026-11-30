@@ -3,7 +3,7 @@
 Source: https://github.com/yyttt6/TileOPs/pull/50
 Revision: d3aa853509f3ca68d98f699a225e639aff83be47
 Run from the repository root with TILELANG_ASCEND_MODE=Developer:
-    python -m pytest example/sampling/test_sampling.py -q
+    python -m pytest examples/sampling/test_sampling.py -q
 
 PyTorch references and fixture helpers live here so no TileOPs package or
 external workload framework is required. Missing NPU hardware skips tests;

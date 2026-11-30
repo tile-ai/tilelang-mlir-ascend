@@ -1,7 +1,7 @@
 """RoPE parity tests adapted from TileOPs commit 86b5b058.
 
 Run from the repository root:
-    TILELANG_ASCEND_MODE=Developer python -m pytest example/rope/test_rope.py -q
+    TILELANG_ASCEND_MODE=Developer python -m pytest examples/rope/test_rope.py -q
 
 NPU execution tests skip without torch_npu/hardware; frequency and validation
 tests still run on CPU. The five variants and both input layouts are retained.

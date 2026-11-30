@@ -1,6 +1,6 @@
 """Independent encoding/contract tests and opt-in full-manifest NPU regression.
 
-Run: TILELANG_ASCEND_MODE=Expert python -m pytest example/gemm_w4a8 -q
+Run: TILELANG_ASCEND_MODE=Expert python -m pytest examples/gemm_w4a8 -q
 Set RUN_W4A8_MANIFEST=1 to execute all 98 large source shapes on an NPU.
 """
 

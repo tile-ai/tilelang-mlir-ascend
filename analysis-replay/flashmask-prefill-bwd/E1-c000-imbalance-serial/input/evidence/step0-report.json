@@ -1,0 +1,18 @@
+{
+  "case_id": "E1_C000",
+  "status": "ok",
+  "kernel_symbol": "flashmask_bwd_kernel",
+  "base": {
+    "median_ms": 1.0943009853363037,
+    "mean_ms": 1.0913838052749634,
+    "min_ms": 1.0666660070419312
+  },
+  "debug_kernel_symbol": "flashmask_bwd_kernel",
+  "debug_max_abs_diff": {
+    "dq": 0.00048828125,
+    "dk": 0.0,
+    "dv": 0.0
+  },
+  "stamped_ok": false,
+  "stamped_error": "RuntimeError: Ascend device compilation failed.\nCommand: <CANN_HOME>/bin/bisheng -O2 -fPIC -std=c++20 -mllvm -cce-aicore-dcpreload-args=false --npu-arch=dav-3510 -I<ONBOARD_RUN> -I/usr/include/c++/13 --cce-aicore-only <JIT_TMP>/tl_kernel.asc -o <JIT_TMP>/tl_kernel.rel.o\nCompiler output:\n<JIT_TMP>/tl_kernel.asc:196:19: warning: equality comparison with extraneous parentheses [-Wparentheses-equality]\n        if ((head == 0)) {\n             ~~~~~^~~~\n<JIT_TMP>/tl_kernel.asc:196:19: note: remove extraneous parentheses around the comparison to silence this warning\n        if ((head == 0)) {\n            ~     ^   ~\n<JIT_TMP>/tl_kernel.asc:196:19: note: use '=' to turn this equality comparison into an assignment\n        if ((head == 0)) {\n                  ^~\n                  =\n<JIT_TMP>/tl_kernel.asc:203:19: warning: equality comparison with extraneous parentheses [-Wparentheses-equality]\n   ... [truncated]"
+}

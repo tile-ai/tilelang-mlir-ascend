@@ -1,0 +1,28 @@
+{
+  "case_id": "E4_C032",
+  "status": "ok",
+  "kernel_symbol": "flashmask_prefill_bwd",
+  "base": {
+    "median_ms": 0.35705000162124634,
+    "mean_ms": 0.357140998840332,
+    "min_ms": 0.33571499586105347
+  },
+  "debug_kernel_symbol": "flashmask_prefill_bwd",
+  "debug_max_abs_diff": {
+    "dq": 0.00048828125,
+    "dk": 0.0,
+    "dv": 0.0
+  },
+  "stamped_ok": true,
+  "stamped": {
+    "median_ms": 0.32168400287628174,
+    "mean_ms": 0.318465918302536,
+    "min_ms": 0.30034300684928894
+  },
+  "overhead_pct": -9.905054917904843,
+  "stamped_max_abs_diff": {
+    "dq": 0.00048828125,
+    "dk": 0.0,
+    "dv": 0.0
+  }
+}

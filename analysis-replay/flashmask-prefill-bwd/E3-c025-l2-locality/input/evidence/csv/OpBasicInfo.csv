@@ -1,0 +1,2 @@
+Op Name,Op Type,Task Duration(us),Block Dim,Mix Block Dim,Device Id,Pid,Current Freq,Rated Freq,
+flashmask_prefill_bwd_kernel,mix,341.100006,32,64,0,4062629,1650,1650,

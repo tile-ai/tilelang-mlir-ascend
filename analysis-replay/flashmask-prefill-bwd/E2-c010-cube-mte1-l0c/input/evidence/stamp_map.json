@@ -1,0 +1,86 @@
+{
+  "schema": "operator-harness/stamp-map@1",
+  "case_id": "E2_C010",
+  "kernel": "flashmask_balanced_bwd",
+  "notes": "Diagnostic-only zero-barrier mark_stamp (PIPE_M/V/FIX/S only); excluded from clean performance timing.",
+  "tags": {
+    "1": {
+      "name": "QK_GEMM",
+      "pipe": "PIPE_M",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/balanced.py:403"
+    },
+    "8": {
+      "name": "FIXP_QK",
+      "pipe": "PIPE_FIX",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/balanced.py:407"
+    },
+    "2": {
+      "name": "dP_GEMM",
+      "pipe": "PIPE_M",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/balanced.py:415"
+    },
+    "9": {
+      "name": "FIXP_dP",
+      "pipe": "PIPE_FIX",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/balanced.py:418"
+    },
+    "3": {
+      "name": "dV_GEMM",
+      "pipe": "PIPE_M",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/balanced.py:432"
+    },
+    "4": {
+      "name": "dK_GEMM",
+      "pipe": "PIPE_M",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/balanced.py:439"
+    },
+    "5": {
+      "name": "dQ_GEMM_HI",
+      "pipe": "PIPE_M",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/balanced.py:446"
+    },
+    "7": {
+      "name": "dQ_GEMM_LO",
+      "pipe": "PIPE_M",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/balanced.py:454"
+    },
+    "6": {
+      "name": "FIXP_dQ",
+      "pipe": "PIPE_FIX",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/balanced.py:458"
+    },
+    "10": {
+      "name": "VEC_P_SLOW_MASKED",
+      "pipe": "PIPE_V",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/balanced.py:472"
+    },
+    "11": {
+      "name": "VEC_P_FAST",
+      "pipe": "PIPE_V",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/balanced.py:504"
+    },
+    "12": {
+      "name": "VEC_dS",
+      "pipe": "PIPE_V",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/balanced.py:530"
+    },
+    "30": {
+      "name": "Q_STEP_ITER_TICK",
+      "pipe": "PIPE_S",
+      "kind": "point",
+      "source": "flashmask_tilelang_npu/balanced.py:391"
+    }
+  }
+}

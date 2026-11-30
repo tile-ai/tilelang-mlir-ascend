@@ -1,0 +1,28 @@
+{
+  "case_id": "E2_C010",
+  "status": "ok",
+  "kernel_symbol": "flashmask_balanced_bwd_kernel",
+  "base": {
+    "median_ms": 0.6297910213470459,
+    "mean_ms": 0.626787724494934,
+    "min_ms": 0.6043580174446106
+  },
+  "debug_kernel_symbol": "flashmask_balanced_bwd_kernel",
+  "debug_max_abs_diff": {
+    "dq": 0.0009765625,
+    "dk": 0.0,
+    "dv": 0.0
+  },
+  "stamped_ok": true,
+  "stamped": {
+    "median_ms": 0.6317750215530396,
+    "mean_ms": 0.6328862404823303,
+    "min_ms": 0.6011589765548706
+  },
+  "overhead_pct": 0.31502516529215985,
+  "stamped_max_abs_diff": {
+    "dq": 0.0009765625,
+    "dk": 0.0,
+    "dv": 0.0
+  }
+}

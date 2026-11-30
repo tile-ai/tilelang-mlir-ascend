@@ -1,0 +1,86 @@
+{
+  "schema": "operator-harness/stamp-map@1",
+  "case_id": "E5_C036",
+  "kernel": "flashmask_prefill_bwd",
+  "notes": "Diagnostic-only zero-barrier mark_stamp (PIPE_M/V/FIX/S only); excluded from clean performance timing.",
+  "tags": {
+    "1": {
+      "name": "QK_GEMM",
+      "pipe": "PIPE_M",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/prefill_bwd.py:271"
+    },
+    "8": {
+      "name": "FIXP_QK",
+      "pipe": "PIPE_FIX",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/prefill_bwd.py:275"
+    },
+    "2": {
+      "name": "dP_GEMM",
+      "pipe": "PIPE_M",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/prefill_bwd.py:284"
+    },
+    "9": {
+      "name": "FIXP_dP",
+      "pipe": "PIPE_FIX",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/prefill_bwd.py:287"
+    },
+    "3": {
+      "name": "dV_GEMM",
+      "pipe": "PIPE_M",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/prefill_bwd.py:301"
+    },
+    "4": {
+      "name": "dK_GEMM",
+      "pipe": "PIPE_M",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/prefill_bwd.py:314"
+    },
+    "5": {
+      "name": "dQ_GEMM_HI",
+      "pipe": "PIPE_M",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/prefill_bwd.py:326"
+    },
+    "7": {
+      "name": "dQ_GEMM_LO",
+      "pipe": "PIPE_M",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/prefill_bwd.py:333"
+    },
+    "6": {
+      "name": "FIXP_dQ",
+      "pipe": "PIPE_FIX",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/prefill_bwd.py:337"
+    },
+    "10": {
+      "name": "VEC_P_SLOW_MASKED",
+      "pipe": "PIPE_V",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/prefill_bwd.py:372"
+    },
+    "11": {
+      "name": "VEC_P_FAST",
+      "pipe": "PIPE_V",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/prefill_bwd.py:404"
+    },
+    "12": {
+      "name": "VEC_dS",
+      "pipe": "PIPE_V",
+      "kind": "region",
+      "source": "flashmask_tilelang_npu/prefill_bwd.py:430"
+    },
+    "30": {
+      "name": "Q_STEP_ITER_TICK",
+      "pipe": "PIPE_S",
+      "kind": "point",
+      "source": "flashmask_tilelang_npu/prefill_bwd.py:249"
+    }
+  }
+}

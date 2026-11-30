@@ -44,6 +44,29 @@ open ──(≥2 独立任务识别)──> recurring ──(提案产出)──
 
 ## Open
 
+### CG-2026-0019
+
+```yaml
+gap_id: CG-2026-0019
+layer: codegen
+capability: Developer codegen does not lower scalar tir.bitwise_or in boolean conditions.
+blocked_algo: Windowed TopK key masking using the Python bitwise-or operator crashes during codegen.
+evidence:
+  - CI run 46365891885, job 141673391488, test_device_keys[1] exits with SIGSEGV in device_codegen.
+  - The same run's x64 wheel reproduces the crash without an NPU during target.build.tilelang_npuir_dev.
+  - Lowered TIR contains T.bitwise_or(0 < Starts[pid // 3], Ends[pid // 3] <= 0).
+  - src/target/codegen_npuir_dev.cc VisitExpr_(CallNode) has no tir.bitwise_or case and returns an empty mlir::Value.
+  - VisitStmt_(IfThenElseNode) passes that empty condition to scf::IfOp; the native stack ends in mlir::detail::OperandStorage.
+  - VisitExpr_(OrNode) implements logical or; replacing the condition operator generates MLIR successfully for length 1.
+workaround: Use logical or for boolean conditions; no additional kernel launch or tensor storage.
+occurrences: 1
+tasks: [tileops-pr81-topk-ci-20261130]
+toolchain_stamp: tilelang cf585b6bb7a8b3e33f514f36d62c2979aee05c63; CI x64 wheel; local compiler-only reproduction without CANN or NPU
+status: open
+created_by: tileops-pr81-topk-ci-20261130
+last_seen: tileops-pr81-topk-ci-20261130
+```
+
 ### CG-2026-0018
 
 ```yaml

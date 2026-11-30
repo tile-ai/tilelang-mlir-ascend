@@ -121,7 +121,7 @@ def build_acceptance(batch, drafts, vocab):
                         with (
                             T.If(
                                 (j < accepted[0])
-                                & (
+                                and (
                                     Uniform[row, j] * Draft[row, j, token]
                                     >= Target[row, j, token]
                                 )

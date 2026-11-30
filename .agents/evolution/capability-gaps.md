@@ -49,8 +49,8 @@ open ──(≥2 独立任务识别)──> recurring ──(提案产出)──
 ```yaml
 gap_id: CG-2026-0019
 layer: codegen
-capability: Developer codegen does not lower scalar tir.bitwise_or in boolean conditions.
-blocked_algo: Windowed TopK key masking using the Python bitwise-or operator crashes during codegen.
+capability: Expert and Developer codegen do not lower scalar tir.bitwise_and/or in boolean conditions.
+blocked_algo: Windowed TopK, grouped GEMM routing and sampling masks using Python bitwise operators crash during codegen.
 evidence:
   - CI run 46365891885, job 141673391488, test_device_keys[1] exits with SIGSEGV in device_codegen.
   - The same run's x64 wheel reproduces the crash without an NPU during target.build.tilelang_npuir_dev.
@@ -58,13 +58,24 @@ evidence:
   - src/target/codegen_npuir_dev.cc VisitExpr_(CallNode) has no tir.bitwise_or case and returns an empty mlir::Value.
   - VisitStmt_(IfThenElseNode) passes that empty condition to scf::IfOp; the native stack ends in mlir::detail::OperandStorage.
   - VisitExpr_(OrNode) implements logical or; replacing the condition operator generates MLIR successfully for length 1.
-workaround: Use logical or for boolean conditions; no additional kernel launch or tensor storage.
-occurrences: 1
-tasks: [tileops-pr81-topk-ci-20261130]
-toolchain_stamp: tilelang cf585b6bb7a8b3e33f514f36d62c2979aee05c63; CI x64 wheel; local compiler-only reproduction without CANN or NPU
-status: open
+  - CI run 46415305427, job 141839476760 crashes in Expert grouped GEMM and Developer top-p mask codegen.
+  - The grouped GEMM condition lowers to tir.bitwise_and; the top-p condition lowers to tir.bitwise_or.
+  - Local compiler-only comparison generates MLIR for both kernels after replacing those conditions with logical and/or.
+  - src/target/codegen_npuir_api.cc also has no scalar tir.bitwise_and/or cases; both codegen files are unchanged between the reproduced CI wheel and commit 1058f5d.
+workaround: Use logical and/or for boolean conditions; no additional kernel launch or tensor storage.
+occurrences: 2
+tasks: [tileops-pr81-topk-ci-20261130, examples-migration-ci-20261130]
+toolchain_stamp: tilelang 1058f5d4b05ddf5bdcb5ec22a4847a722bce2a6c; CI aarch64 logs and existing x64 compiler wheel; local compiler-only reproduction without CANN or NPU
+status: recurring
+proposal: >-
+  Add scalar tir.bitwise_and/or handling to Expert and Developer CallNode codegen
+  using arith.andi/ori, and diagnose unsupported value-producing calls before
+  constructing MLIR with an empty operand. Add compiler regressions for the two
+  boolean conditions. This addresses three observed native-crash sites across
+  TopK key masking, grouped GEMM routing and top-p filtering; no performance
+  benefit has been measured. No external issue has been filed.
 created_by: tileops-pr81-topk-ci-20261130
-last_seen: tileops-pr81-topk-ci-20261130
+last_seen: examples-migration-ci-20261130
 ```
 
 ### CG-2026-0018

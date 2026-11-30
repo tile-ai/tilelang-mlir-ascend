@@ -38,7 +38,7 @@ def build_maximum(batch, vocab, dtype):
                     for chunk in T.serial(chunks):
                         start = chunk * TILE
                         count = T.min(TILE, vocab - start)
-                        T.vbrc(-T.infinity(dtype), raw)
+                        T.vbrc(T.cast(-T.infinity("float32"), dtype), raw)
                         T.copy(X[row, start : start + count], raw[:count])
                         T.vcast(raw, values, round_mode="rint")
                         T.vcmp(values, values, nan, "ne")

@@ -35,7 +35,7 @@ def build_probabilities(batch, vocab, dtype):
                     for chunk in T.serial(chunks):
                         start = chunk * TILE
                         count = T.min(TILE, vocab - start)
-                        T.vbrc(-T.infinity(dtype), raw)
+                        T.vbrc(T.cast(-T.infinity("float32"), dtype), raw)
                         T.copy(X[row, start : start + count], raw[:count])
                         T.vcast(raw, values, round_mode="rint")
                         T.vsub(values, largest, values)
@@ -111,8 +111,8 @@ def build_top_p_write(batch, vocab, dtype):
                     with (
                         T.If(
                             (Maximum[row] != Maximum[row])
-                            | (Maximum[row] == T.infinity("float32"))
-                            | (Maximum[row] == -T.infinity("float32"))
+                            or (Maximum[row] == T.infinity("float32"))
+                            or (Maximum[row] == -T.infinity("float32"))
                         ),
                         T.Then(),
                     ):

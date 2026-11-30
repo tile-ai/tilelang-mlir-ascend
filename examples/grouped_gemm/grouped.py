@@ -79,7 +79,7 @@ def _build_m_grouped(numel, experts, n, k, trans_b, dtype, device_index):
                         with (
                             T.If(
                                 (tile >= TileOffsets[group])
-                                & (tile < TileOffsets[group + 1])
+                                and (tile < TileOffsets[group + 1])
                             ),
                             T.Then(),
                         ):

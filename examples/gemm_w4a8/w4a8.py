@@ -78,7 +78,7 @@ def _make_decode(m, k, device_index):
             byte_mask = T.alloc_ub((1, BK), "int32")
             result = T.alloc_ub((1, BK), "float16")
             T.copy(Table, table)
-            T.vbrc(255, byte_mask)
+            T.vbrc(T.int32(255), byte_mask)
             for work in T.serial(T.ceildiv(tasks, BLOCKS)):
                 task = work * BLOCKS + pid
                 with T.If(task < tasks), T.Then():
@@ -125,17 +125,17 @@ def _make_dequant(n, k, device_index):
             odd = T.alloc_ub((1, BK // 2), "float16")
             result = T.alloc_ub((1, BK), "float16")
             T.copy(Table, table)
-            T.vbrc(15, mask)
-            T.vbrc(255, byte_mask)
-            T.vbrc(4, shift)
+            T.vbrc(T.int32(15), mask)
+            T.vbrc(T.int32(255), byte_mask)
+            T.vbrc(T.int32(4), shift)
             for work in T.serial(T.ceildiv(tasks, BLOCKS)):
                 task = work * BLOCKS + pid
                 with T.If(task < tasks), T.Then():
                     row = task // groups
                     group = task % groups
-                    # Mask after promotion: signed scalar extension must not
-                    # turn FP8 sign-bit encodings into negative table indices.
-                    scale_base = (T.cast(GS[row, group], "int32") & 255) * 16
+                    # Normalize signed byte promotion without scalar bitwise ops,
+                    # which are not lowered by the NPUIR code generator.
+                    scale_base = (T.cast(GS[row, group], "int32") % 256) * 16
                     T.copy(W[row : row + 1, group * 64 : group * 64 + 64], raw)
                     T.vcast(raw, wide)
                     T.vcast(wide, packed)

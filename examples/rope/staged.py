@@ -61,7 +61,7 @@ def build_staged_rotation(
                         # The wrapper checks in int64 before narrowing; clamp also
                         # protects direct kernel callers from out-of-range reads.
                         position = T.min(T.max(Positions[token], 0), table_rows - 1)
-                    T.vbrc(0, table_io)
+                    T.vbrc(T.cast(0, dtype), table_io)
                     T.copy(Cos[position, :half], table_io[0, :half])
                     if dtype == "float32":
                         T.copy(table_io, cosine)
@@ -74,15 +74,15 @@ def build_staged_rotation(
                         T.vcast(table_io, sine, round_mode="rint")
 
                     if interleaved:
-                        T.vbrc(0, raw)
+                        T.vbrc(T.cast(0, dtype), raw)
                         T.copy(
                             X[token, head_start : head_start + rows, :rotary],
                             raw[:rows, :rotary],
                         )
                         T.deinterleave(raw, lo_io, hi_io, channel_nums=2)
                     else:
-                        T.vbrc(0, lo_io)
-                        T.vbrc(0, hi_io)
+                        T.vbrc(T.cast(0, dtype), lo_io)
+                        T.vbrc(T.cast(0, dtype), hi_io)
                         T.copy(
                             X[token, head_start : head_start + rows, :half],
                             lo_io[:rows, :half],

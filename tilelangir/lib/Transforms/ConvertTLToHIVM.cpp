@@ -373,6 +373,18 @@ struct ConvertBinary : public OpConversionPattern<TLOpT> {
   }
 };
 
+struct ConvertGather : public OpConversionPattern<tl::GatherOp> {
+  using OpConversionPattern::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(tl::GatherOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    rewriter.replaceOpWithNewOp<hivm::VGatherOp>(
+        op, TypeRange{}, adaptor.getSrc(), adaptor.getIndices(),
+        adaptor.getDst());
+        return success();
+  }
+};
 struct ConvertSetFlag : public OpConversionPattern<tl::SetFlagOp> {
   using OpConversionPattern::OpConversionPattern;
 
@@ -566,6 +578,8 @@ struct ConvertTLToHIVMPass : impl::ConvertTLToHIVMBase<ConvertTLToHIVMPass> {
     });
 
     RewritePatternSet patterns(ctx);
+    patterns.add<ConvertAlloc, ConvertCopy, ConvertAdd, ConvertGather>(
+        converter, ctx);
     patterns.add<ConvertAlloc, ConvertCopy, ConvertAdd, ConvertVErf>(converter,
                                                                      ctx);
     patterns.add<ConvertAlloc, ConvertCopy, ConvertAdd, ConvertPad>(converter,

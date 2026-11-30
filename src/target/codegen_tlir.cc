@@ -155,6 +155,12 @@ void CodeGenTileLangTLIR::EmitAdd(const CallNode *op) {
                                      GetBufferValue(add.Dst().GetBuffer()));
 }
 
+void CodeGenTileLangTLIR::EmitGather(const CallNode *op) {
+  tvm::tl::NpuirGather gather(op->args, vmap_);
+  builder_.create<::mlir::tl::GatherOp>(
+      builder_.getUnknownLoc(), GetBufferValue(gather.src),
+      GetBufferValue(gather.indices), GetBufferValue(gather.dst));
+    }  
 void CodeGenTileLangTLIR::EmitSort(const CallNode *op) {
   tvm::tl::NpuirSort sort(op->args, vmap_);
   builder_.create<::mlir::tl::SortOp>(
@@ -524,6 +530,10 @@ mlir::Value CodeGenTileLangTLIR::VisitExpr_(const CallNode *op) {
   if (op->op.same_as(Op::Get("tl.npuir_add"))) {
     EmitAdd(op);
     return {};
+  }
+  if (op->op.same_as(Op::Get("tl.npuir_gather"))) {
+    EmitGather(op);
+     return {};
   }
   if (op->op.same_as(Op::Get("tl.npuir_sort"))) {
     EmitSort(op);

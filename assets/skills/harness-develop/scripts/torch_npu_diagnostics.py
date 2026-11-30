@@ -16,6 +16,8 @@ import emission
 
 
 OP_METRICS = ("Default", "PipeTimeline", "Occupancy", "Roofline", "Memory")
+ATTRIBUTION_OP_METRICS = ("InstrTimeline", "Source", "PCSampling")
+ALLOWED_OP_METRICS = OP_METRICS + ATTRIBUTION_OP_METRICS
 TORCH_METRICS = ("PipeUtilization", "ArithmeticUtilization", "Memory", "MemoryL0",
                  "MemoryUB", "ResourceConflictRatio", "L2Cache", "MemoryAccess")
 
@@ -58,8 +60,10 @@ def msprof_command(application, *, kernel_name, output, range_name=None, launch_
     if mstx_value not in ("on", "true"):
         raise ValueError("select the enabled MSTX spelling from installed tool help")
     if (not isinstance(metrics, (list, tuple)) or not metrics
-            or len(set(metrics)) != len(metrics) or any(x not in OP_METRICS for x in metrics)):
+            or len(set(metrics)) != len(metrics) or any(x not in ALLOWED_OP_METRICS for x in metrics)):
         raise ValueError("select supported metrics from the documented diagnostic recipe")
+    if "PipeTimeline" in metrics and "InstrTimeline" in metrics:
+        raise ValueError("PipeTimeline and InstrTimeline cannot be specified in the same msprof op invocation")
     selection = [] if range_name is None else ["--mstx=" + mstx_value,
                                                "--mstx-include=" + _name(range_name)]
     return [*tool, "--aic-metrics=" + ",".join(metrics),

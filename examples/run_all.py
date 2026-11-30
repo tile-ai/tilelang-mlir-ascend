@@ -109,7 +109,7 @@ def run_example(rel_path: str, base_dir: Path, device_id: int, timeout: int = 30
     start = time.time()
     try:
         proc = subprocess.run(
-            [sys.executable, str(abs_path)],
+            [sys.executable, "-u", str(abs_path)],
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -120,13 +120,14 @@ def run_example(rel_path: str, base_dir: Path, device_id: int, timeout: int = 30
         if proc.returncode == 0:
             return RunResult(rel_path, "PASSED", duration, "", device_id)
         else:
-            stderr_lines = proc.stderr.strip().split("\n")
-            tail = (
-                "\n".join(stderr_lines[-5:])
-                if len(stderr_lines) > 5
-                else proc.stderr.strip()
-            )
-            return RunResult(rel_path, "FAILED", duration, tail, device_id)
+            # Keep compiler diagnostics and the top of native crash stacks in
+            # the CI console and its archived run_all.log, not only the tail.
+            output = f"Exit code: {proc.returncode}"
+            if proc.stdout:
+                output += f"\n--- stdout ---\n{proc.stdout.rstrip()}"
+            if proc.stderr:
+                output += f"\n--- stderr ---\n{proc.stderr.rstrip()}"
+            return RunResult(rel_path, "FAILED", duration, output, device_id)
     except subprocess.TimeoutExpired:
         duration = time.time() - start
         return RunResult(

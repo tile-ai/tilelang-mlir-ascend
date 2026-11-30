@@ -15,7 +15,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(test_file.parents[2]))
     os.environ["TILELANG_ASCEND_MODE"] = "Developer"
     raise SystemExit(
-        pytest.main([str(test_file), "-q", f"--confcutdir={test_file.parent}"])
+        pytest.main([str(test_file), "-vv", "-s", f"--confcutdir={test_file.parent}"])
     )
 
 else:

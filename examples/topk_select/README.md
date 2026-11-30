@@ -1,19 +1,19 @@
-# Windowed TopK: stage one
+# Exact windowed TopK on Ascend NPUIR
 
 Adapted from [TileOPs PR #81](https://github.com/yyttt6/TileOPs/pull/81),
 source `22d5fe9cabc1cd5799fefad4efbd08b44395ed66`.
 
-This first independently usable stage provides input preparation and exact
-window-aware FP32 ordering keys. It does not yet expose a TopK selection op.
-The kernel follows the existing sampling key conversion pattern and uses
-NPUIR Developer mode. No TileOPs package or second-stage module is required.
+The standalone operator accepts FP32 scores and int32 per-query window bounds.
+It uses NPUIR Developer mode and has no TileOPs registry dependency.
+Input preparation and the optional ordering-key API remain independently usable.
 
 ```python
-from examples.topk_select import prepare_topk_inputs
+from examples.topk_select import TopKSelectFwdOp, prepare_topk_inputs
 
 # scores: float32[B,Q,N,G]; starts/ends: int32[B,Q], on the same device.
+indices = TopKSelectFwdOp(top_k=1024)(scores, starts, ends)  # int32[B,Q,G,1024]
 prepared = prepare_topk_inputs(scores, starts, ends, top_k=1024)
-keys = prepared.ordered_keys()  # NPU int64[B*Q*G,N]
+keys = prepared.ordered_keys()  # Optional int64[B*Q*G,N] ordering keys.
 ```
 
 Rows use B,Q,G order. Windows are half-open and shared across groups. Reversed
@@ -22,24 +22,53 @@ synchronizes on NPU. Invalid keys are -1, below all valid score keys. NaNs rank
 first, infinities retain their order, and signed zeros have the same key.
 Preparation preserves input bits and owns its normalized tensors. The per-row
 `limits` count is min(K, max(end-start, 0)). Zero batch/query/group axes are legal.
+Selection returns absolute indices, pads short windows with N, and resolves
+full-key ties using the lowest absolute indices. Output order is unspecified;
+the selected set is deterministic. Neither scores nor bounds are modified.
+
+## Selection paths
+
+| Source PR file | NPUIR adaptation |
+| --- | --- |
+| `radix_select.py` | Four exact byte-histogram rounds with int32 counts; grouped/large-row fallback. |
+| `simd_select.py` | Keep normalized row keys in UB when the workspace estimate fits 96 KiB. |
+| `streaming_select.py` | Scan 1024-element tiles; emit disjoint accepted ranges before refining the next byte. |
+| `topk_select.py` | Public callable and resident/streaming/general dispatch. |
+| `test_topk_select_ascend.py` | Standalone `test_topk_select.py` with source boundaries and forced-plan checks. |
+
+Auto dispatch prefers resident rows, then streaming for single-group long rows,
+then the general selector. Pass `implementation="resident"`, `"streaming"`, or
+`"radix"` to force a plan; invalid resident/streaming plans raise `ValueError`.
+
+The original `SimdVF/dhistv2` and SIMT atomics are replaced with NPUIR scalar
+histogram updates and vector buffer initialization. Exact FP32 ordering uses
+int64 carriers, with arithmetic byte extraction instead of scalar bitwise calls.
+The coarse FP16 pass and 2048-candidate cache are not used. Streaming recomputes
+keys while scanning and uses no full-row key tensor. These are functional
+adaptations; the source's SIMD throughput and timing receipts do not apply.
+
+Each plan reserves at most 96 KiB of explicit UB buffers plus the included
+4 KiB lowering allowance. Output is flushed in 256-index chunks, so the UB
+allocation does not grow with K. Host preparation still allocates normalized
+int32 score storage of 4*B*Q*G*N bytes and copied window/limit tensors; the UB
+budget is not a bound on total device memory. Int32 histograms avoid uint16
+count overflow on long rows.
 
 Set `TILELANG_ASCEND_MODE=Developer` before importing TileLang, then run:
 
 ```bash
-python -m pytest examples/topk_select/test_prepare.py -q
+python -m pytest examples/topk_select -q --confcutdir=examples/topk_select
+# The CI script entry points also work directly:
+python examples/topk_select/test_topk_select.py
 ```
 
 CPU contract tests do not need TileLang or an NPU. Device tests skip only when
-hardware is absent; compilation/runtime failures remain failures. NPU compilation,
-execution and performance have not been validated on the development host.
+hardware is absent; compilation/runtime failures remain failures. The tests
+cover all source decode/window patterns and public shapes, plus NaNs/infinities,
+forced plans and the 256/257-index output boundary. The local checks use the
+same compiler build as the first-stage CI and execute lowered TIR against an
+independent floating-point reference. NPU runtime and performance require CI
+or a device host; compiler-only and TIR checks do not replace those tests.
 
-## Two-PR delivery plan
-
-1. This PR: input/window contracts, exact ordering keys, independent tests.
-2. After the first PR merges: selection and index output, public TopK dispatch,
-   resident/streaming adaptations and the source boundary regressions. Rebase
-   onto the merged main before the second push so its PR contains only stage two.
-
-Each PR must stay below 1000 changed lines, counting additions plus deletions.
-The second stage has not been pushed. The source's hardware timing receipts
-do not validate either NPUIR stage.
+Stage one was merged in PR #282. Stage two is based on that merged main and
+adds selection, dispatch and tests in a separate change below 1000 lines.

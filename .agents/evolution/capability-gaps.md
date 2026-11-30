@@ -44,6 +44,31 @@ open ──(≥2 独立任务识别)──> recurring ──(提案产出)──
 
 ## Open
 
+### CG-2026-0020
+
+```yaml
+gap_id: CG-2026-0020
+layer: Frontend API
+capability: NPUIR has no source-backend SimdVF/dhistv2 histogram interface.
+blocked_algo: TileOPs PR 81 register-SIMD radix histograms need a different frontend implementation.
+evidence:
+  - Source commit 22d5fe9cabc1cd5799fefad4efbd08b44395ed66 simd_select.py uses tilelang.ascend.language SimdVF and simd.dhistv2.
+  - Current tilelang/language exports neither SimdVF nor dhistv2; no matching API is documented across docs/Tilelang.language subdirectories.
+  - docs/Tilelang.language/shape操作/T.vbrc.md supports int32 buffer initialization; scalar BufferLoad/BufferStore codegen supplies histogram updates.
+  - Same-version CI x64 compiler generates MLIR for the adapted resident, streaming and general selectors.
+workaround: >-
+  Four exact byte passes use scalar int32 histogram updates and arithmetic digit extraction.
+  Resident stores 12 bytes per padded element; streaming/general use 1024-element tiles.
+  Early streaming emits accepted bins each round, without the source's candidate cache;
+  source SIMD throughput is not retained or measured. No additional full-row key tensor.
+occurrences: 1
+tasks: [tileops-pr81-topk-stage2-20261130]
+toolchain_stamp: tilelang main 0733eda67c14000c02f3707e2d50236b09832150; compiler from CI run 46365891885; no local NPU
+status: open
+created_by: tileops-pr81-topk-stage2-20261130
+last_seen: tileops-pr81-topk-stage2-20261130
+```
+
 ### CG-2026-0019
 
 ```yaml

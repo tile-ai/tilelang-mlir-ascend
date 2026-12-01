@@ -24,6 +24,7 @@ with contextlib.suppress(ImportError):
     import torch_npu  # noqa: F401
 
 HAS_NPU = hasattr(torch, "npu") and torch.npu.is_available()
+_DIAGNOSED = False
 device_test = pytest.mark.skipif(not HAS_NPU, reason="requires Ascend NPU")
 
 
@@ -95,9 +96,63 @@ def check(scores, starts, ends, k, implementation="auto"):
         output = op(scores, starts, ends)
         assert output.dtype == torch.int32 and output.device == scores.device
         assert output.shape == expected.shape
-        assert torch.equal(output.cpu().sort(-1).values, expected)
+        actual = output.cpu().sort(-1).values
+        if not torch.equal(actual, expected):
+            diagnose_long_row()
+        assert torch.equal(actual, expected)
     assert torch.equal(scores.cpu().contiguous().view(torch.int32), original_bits)
     assert torch.equal(starts.cpu(), cpu_starts) and torch.equal(ends.cpu(), cpu_ends)
+
+
+def diagnose_long_row():
+    """Preserve a bounded device trace when the first numerical check fails."""
+    global _DIAGNOSED
+    if _DIAGNOSED:
+        return
+    _DIAGNOSED = True
+    import tilelang
+    from . import radix_select
+
+    raw = torch.ones((1, 16384), device="npu").view(torch.int32)
+    starts = torch.zeros(1, dtype=torch.int32, device="npu")
+    ends = torch.full_like(starts, 16384)
+    expected = torch.arange(2048, dtype=torch.int32)
+    original_compile = radix_select.compile_kernel
+    try:
+        for multi_buffer in (True, False):
+
+            def compile_diagnostic(main, multi_buffer=multi_buffer):
+                return tilelang.compile(
+                    main,
+                    target="npuir",
+                    pass_configs={
+                        tilelang.PassConfigKey.NPUIR_ENABLE_AUTO_MULTI_BUFFER: multi_buffer,
+                        tilelang.PassConfigKey.NPUIR_DISABLE_HIVM_AUTO_INJECT_SYNC: False,
+                    },
+                )
+
+            radix_select.compile_kernel = compile_diagnostic
+            radix_select.build_selector.cache_clear()
+            out = torch.full((1, 2048), -7, dtype=torch.int32, device="npu")
+            print(
+                f"TopK diagnostic: equal N=16384 K=2048 multi_buffer={multi_buffer}",
+                flush=True,
+            )
+            kernel = radix_select.build_selector(
+                1, 16384, 2048, 1, 1024, False, True, raw.device.index, True
+            )
+            kernel(raw, starts, ends, out)
+            torch.npu.synchronize()
+            actual = out.cpu()[0].sort().values
+            print(
+                f"TopK diagnostic: match={torch.equal(actual, expected)}, "
+                f"padding={(actual == 16384).sum().item()}, "
+                f"first={actual[:16].tolist()}, last={actual[-16:].tolist()}",
+                flush=True,
+            )
+    finally:
+        radix_select.compile_kernel = original_compile
+        radix_select.build_selector.cache_clear()
 
 
 @device_test

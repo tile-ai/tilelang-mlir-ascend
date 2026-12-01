@@ -9,7 +9,9 @@ from .plans import TILE, OUTPUT_TILE
 
 
 @lru_cache(maxsize=128)
-def build_selector(rows, length, top_k, groups, tile, resident, early_emit, device):
+def build_selector(
+    rows, length, top_k, groups, tile, resident, early_emit, device, diagnostics=False
+):
     blocks = min(rows, 32)
     chunks = (length + tile - 1) // tile
 
@@ -131,6 +133,9 @@ def build_selector(rows, length, top_k, groups, tile, resident, early_emit, devi
                                             + T.cast(255 - bucket, "int64") * prefix[1]
                                         )
                                         state[1] = 1
+                            if diagnostics:
+                                T.print(prefix, "topk prefix/step/upper")
+                                T.print(state, "topk quota/bin/buffered/emitted")
                             if early_emit:
                                 # Disjoint accepted ranges are emitted once, before refinement.
                                 for chunk in T.serial(chunks):
@@ -172,6 +177,8 @@ def build_selector(rows, length, top_k, groups, tile, resident, early_emit, devi
                                 result[: state[2]],
                                 Out[row, state[3] - state[2] : state[3]],
                             )
+                        if diagnostics:
+                            T.print(state, "topk final quota/bin/buffered/emitted")
 
     return compile_kernel(main)
 

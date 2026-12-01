@@ -37,6 +37,7 @@ expert-mode elementwise add/sub/mul/div/max/min and concat: parse/print, TIR →
 | `tl.max` | Destination-style elementwise maximum |
 | `tl.vbitcast` | Reinterpret a buffer's bits as a different element type (same shape, same bit width, no destination operand) |
 | `tl.min` | Destination-style elementwise minimum |
+| `tl.vrelu` | Elementwise ReLU: `dst = max(src, 0)` (lowers to `hivm.hir.vrelu`) |
 | `tl.set_flag` | Set a cross-pipe sync flag/event (`set_pipe`, `wait_pipe`, `event_id`) |
 | `tl.wait_flag` | Wait on a cross-pipe sync flag/event (`set_pipe`, `wait_pipe`, `event_id`) |
 | `tl.atomic_add` | Atomic elementwise add in place (`dst += src`; spaces may differ, no copy-back) |

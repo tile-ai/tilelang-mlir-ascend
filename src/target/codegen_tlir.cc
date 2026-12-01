@@ -305,6 +305,13 @@ void CodeGenTileLangTLIR::EmitBinary(const CallNode *op) {
                          GetBufferValue(bin.Dst().GetBuffer()));
 }
 
+void CodeGenTileLangTLIR::EmitVRelu(const CallNode *op) {
+  tvm::tl::NpuirRelu relu(op->args, vmap_);
+  builder_.create<::mlir::tl::VReluOp>(builder_.getUnknownLoc(),
+                                       GetBufferValue(relu.src),
+                                       GetBufferValue(relu.dst));
+  }                                     
+                                       
 mlir::tl::ReduceMode
 CodeGenTileLangTLIR::StringToReduceMode(const std::string &mode) {
   if (mode == "sum")
@@ -606,6 +613,10 @@ mlir::Value CodeGenTileLangTLIR::VisitExpr_(const CallNode *op) {
   }
   if (op->op.same_as(Op::Get("tl.npuir_min"))) {
     EmitBinary<::mlir::tl::MinOp, tvm::tl::NpuirMin>(op);
+    return {};
+  }
+  if (op->op.same_as(Op::Get("tl.npuir_relu"))) {
+    EmitVRelu(op);
     return {};
   }
   if (op->op.same_as(Op::Get("tl.npuir_vcos"))) {

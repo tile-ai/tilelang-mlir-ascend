@@ -436,7 +436,7 @@ struct ConvertUnary : public OpConversionPattern<TLOpT> {
                   ConversionPatternRewriter &rewriter) const override {
     rewriter.template replaceOpWithNewOp<HIVMOpT>(op, TypeRange{},
                                                   ValueRange{adaptor.getSrc()},
-                                                  ValueRange{adaptor.getOut()});
+                                                  ValueRange{adaptor.getDst()});
     return success();
   }
 };
@@ -590,31 +590,18 @@ struct ConvertTLToHIVMPass : impl::ConvertTLToHIVMBase<ConvertTLToHIVMPass> {
     });
 
     RewritePatternSet patterns(ctx);
-    patterns.add<ConvertAlloc, ConvertCopy, ConvertAdd, ConvertTranspose>(converter, ctx);
-    patterns.add<ConvertAlloc, ConvertCopy, ConvertAdd, ConvertGather>(
-        converter, ctx);
-    patterns.add<ConvertAlloc, ConvertCopy, ConvertAdd, ConvertVErf>(converter,
-                                                                     ctx);
-    patterns.add<ConvertAlloc, ConvertCopy, ConvertAdd, ConvertPad>(converter,
-                                                                     ctx);
-    patterns.add<ConvertAlloc, ConvertCopy, ConvertAdd, ConvertFlip>(converter,
-                                                                     ctx);
-    patterns.add<ConvertAlloc, ConvertCopy, ConvertAdd, ConvertSort>(converter,
-                                                                     ctx);
-    patterns.add<ConvertAlloc, ConvertCopy, ConvertAdd, ConvertCast>(converter,
-                                                                     ctx);
-    patterns.add<ConvertAlloc, ConvertCopy, ConvertAdd, ConvertShr>(converter, ctx);
-    patterns.add<ConvertAlloc, ConvertCopy, ConvertAdd, ConvertShl>(converter,
-                                                                    ctx);
-    patterns.add<ConvertAlloc, ConvertCopy, ConvertAdd, ConvertPrint>(converter,
-                                                                      ctx);
-    patterns.add<ConvertAlloc, ConvertCopy, ConvertAdd, ConvertSub,
+    patterns.add<ConvertAlloc, ConvertCopy, ConvertAdd, ConvertTranspose,
+                 ConvertGather, ConvertVErf, ConvertPad, ConvertFlip,
+                 ConvertSort, ConvertCast, ConvertShr, ConvertShl,
+                 ConvertPrint, ConvertSub,   
                  ConvertReduce, 
                  ConvertVBitcast,ConvertConcat, ConvertArange,
                  ConvertBinary<tl::MulOp, hivm::VMulOp>,
                  ConvertBinary<tl::DivOp, hivm::VDivOp>,
                  ConvertBinary<tl::MaxOp, hivm::VMaxOp>,
                  ConvertBinary<tl::MinOp, hivm::VMinOp>,
+                 ConvertUnary<tl::VReluOp, hivm::VReluOp>,
+                 ConvertBinary<tl::AndOp, hivm::VAndOp>,
                  ConvertUnary<tl::CosOp, hivm::VCosOp>,
                  ConvertUnary<tl::LnOp, hivm::VLnOp>,
                  ConvertUnary<tl::ExpOp, hivm::VExpOp>,

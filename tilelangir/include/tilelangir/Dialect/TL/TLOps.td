@@ -205,7 +205,13 @@ def TL_ShlOp : TL_Op<"shl", [
 def TL_PrintOp : TL_Op<"print", [MemoryEffects<[MemRead]>]> {
   let summary = "Debug-print a scalar or tile buffer (device-side)";
   let description = [{
-    ...
+    Lowers to hivm.hir.debug {debugtype = "print"}. Covers both TVM-level
+    print intrinsics: tl.npuir_debug_print_var (scalar) and
+    tl.npuir_debug_print_buffer_value (buffer) — both converge to the same
+    HIVM op, so $src is AnyType rather than AnyMemRef.
+    Examples:
+      tl.print %buf prefix "C_VEC" hex false : memref<64xf32, #tl.address_space<ub>>
+      tl.print %v prefix "idx" hex false : i32
   }];
   let arguments = (ins
     AnyType:$src,
@@ -246,15 +252,6 @@ class TL_BinaryOp<string mnemonic> : TL_Op<mnemonic, [
   let hasVerifier = 1;
 }
 
-class TL_UnaryOp<string mnemonic> : TL_Op<mnemonic, [
-  MemoryEffects<[MemRead, MemWrite]>,
-  AllTypesMatch<["src", "out"]>
-]> {
-  let arguments = (ins AnyMemRef:$src, AnyMemRef:$out);
-  let assemblyFormat =
-    "`ins` `(` $src `)` `outs` `(` $out `)` attr-dict `:` type($src)";
-  let hasVerifier = 1;
-}
 
 def TL_MulOp : TL_BinaryOp<"mul"> {
   let summary = "Elementwise multiply of two tile buffers";
@@ -276,6 +273,26 @@ def TL_MinOp : TL_BinaryOp<"min"> {
   let description = [{ Destination-style vector min: out = min(lhs, rhs). }];
 }
 
+class TL_UnaryOp<string mnemonic> : TL_Op<mnemonic, [
+  MemoryEffects<[MemRead, MemWrite]>,
+  AllTypesMatch<["src", "dst"]>
+]> {
+  let arguments = (ins AnyMemRef:$src, AnyMemRef:$dst);
+  let assemblyFormat =
+    "$src `,` $dst attr-dict `:` type($src)";
+  let hasVerifier = 1;
+}
+
+def TL_VReluOp : TL_UnaryOp<"vrelu"> {
+  let summary = "Elementwise ReLU activation";
+  let description = [{
+    Destination-style elementwise ReLU: dst = max(src, 0).
+
+    Example:
+      tl.vrelu %src, %dst : memref<64xf32>
+  }];
+ }
+ 
 def TL_CosOp : TL_UnaryOp<"cos"> {
   let summary = "Elementwise cosine of a tile buffer";
   let description = [{

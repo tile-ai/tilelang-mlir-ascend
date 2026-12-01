@@ -182,7 +182,7 @@ def TL_ShrOp : TL_Op<"shr", [
       DefaultValuedAttr<BoolAttr, "true">:$round);
   let assemblyFormat =
       "`ins` `(` $lhs `,` $rhs `)` `outs` `(` $out `)` `round` `(` $round `)` attr-dict `:` type($lhs)";
-       let hasVerifier = 1;
+  let hasVerifier = 1;
 }
 
 def TL_ShlOp : TL_Op<"shl", [
@@ -275,6 +275,46 @@ def TL_MinOp : TL_BinaryOp<"min"> {
   let description = [{ Destination-style vector min: out = min(lhs, rhs). }];
 }
 
+def TL_PipeBarrierOp : TL_Op<"pipe_barrier"> {
+  let summary = "Barrier across a given pipe";
+  let description = [{
+    Blocks all following instructions on `pipe` until all previous
+    instructions on that pipe finish. `pipe` is carried as a string,
+    mirroring NpuirPipeBarrier::pipe_type on the TVM side.
+    Example:
+      tl.pipe_barrier "v"
+  }];
+  let arguments = (ins StrAttr:$pipe);
+  let assemblyFormat = "$pipe attr-dict";
+  let hasVerifier = 0;
+}
+
+def TL_SyncBlockSetOp : TL_Op<"sync_block_set"> {
+  let summary = "Set an inter/intra-block synchronization flag";
+  let description = [{
+    Lowers to hivm.hir.sync_block_set. The target core type is derived from
+    the enclosing function's `tl.core_type` (not stored on this op).
+    `flag_id` is restricted to a static (compile-time) value in this subset.
+    Example:
+      tl.sync_block_set <inter_block> "Vector" 0
+  }];
+  let arguments = (ins TL_SyncInstrModeAttr:$sync_instr_mode, StrAttr:$pipe,
+                       I64Attr:$flag_id);
+  let assemblyFormat = "$sync_instr_mode $pipe $flag_id attr-dict";
+}
+
+def TL_SyncBlockWaitOp : TL_Op<"sync_block_wait"> {
+  let summary = "Wait for an inter/intra-block synchronization flag";
+  let description = [{
+    Lowers to hivm.hir.sync_block_wait. Target core type is derived the same
+    way as tl.sync_block_set.
+    Example:
+      tl.sync_block_wait "Vector" 0
+  }];
+  let arguments = (ins StrAttr:$pipe, I64Attr:$flag_id);
+  let assemblyFormat = "$pipe $flag_id attr-dict";
+}
+
 class TL_UnaryOp<string mnemonic> : TL_Op<mnemonic, [
     MemoryEffects<[MemRead, MemWrite]>,
     AllTypesMatch<["src", "dst"]>
@@ -291,15 +331,6 @@ def TL_VSigmoidOp : TL_UnaryOp<"vsigmoid"> {
   }];
 }
 
-  MemoryEffects<[MemRead, MemWrite]>,
-  AllTypesMatch<["src", "dst"]>
-]> {
-  let arguments = (ins AnyMemRef:$src, AnyMemRef:$dst);
-  let assemblyFormat =
-    "$src `,` $dst attr-dict `:` type($src)";
-  let hasVerifier = 1;
-}
-
 def TL_VReluOp : TL_UnaryOp<"vrelu"> {
   let summary = "Elementwise ReLU activation";
   let description = [{
@@ -308,7 +339,7 @@ def TL_VReluOp : TL_UnaryOp<"vrelu"> {
     Example:
       tl.vrelu %src, %dst : memref<64xf32>
   }];
- }
+}
  
 def TL_CosOp : TL_UnaryOp<"cos"> {
   let summary = "Elementwise cosine of a tile buffer";
@@ -337,10 +368,12 @@ def TL_ReduceOp : TL_Op<"reduce", [
       "`ins` `(` $src `)` `outs` `(` $dst `)` $mode `dims` `=` $reduce_dims attr-dict `:` type($src) `,` type($dst)";
   let hasVerifier = 1;
 }
+
 def TL_LnOp : TL_UnaryOp<"ln"> {
   let summary = "Elementwise natural logarithm of a tile buffer";
   let description = [{ Destination-style vector ln: out = ln(src). Lowers to hivm.hir.vln, which requires f16/f32 operands. }];
 }
+
 def TL_SetFlagOp : TL_Op<"set_flag", []> {
   let summary = "Set a cross-pipe synchronization flag";
   let description = [{
@@ -420,7 +453,7 @@ def TL_VErfOp : TL_Op<"verf", [
     let assemblyFormat =
       "`ins` `(` $src `)` `outs` `(` $dst `)` attr-dict `:` type($src)";
   let hasVerifier = 1;
- }  
+}  
  
 def TL_PadOp : TL_Op<"pad", [MemoryEffects<[MemRead, MemWrite]>,
     AttrSizedOperandSegments]> {
@@ -494,6 +527,7 @@ def TL_FlipOp : TL_Op<"flip", [
       "`ins` `(` $src `)` `outs` `(` $dst `)` attr-dict `:` type($src)";
   let hasVerifier = 1;
 }
+
 def TL_ConcatOp : TL_Op<"concat", [MemoryEffects<[MemRead, MemWrite]>]> {
   let summary = "Concatenate tile buffers along a given axis";
   let description = [{
@@ -510,6 +544,7 @@ def TL_ConcatOp : TL_Op<"concat", [MemoryEffects<[MemRead, MemWrite]>]> {
       "`ins` `(` $srcs `)` `outs` `(` $dst `)` `axis` `(` $axis `)` attr-dict `:` type($srcs) `->` type($dst)";
   let hasVerifier = 1;
 }
+
 def TL_ArangeOp : TL_Op<"arange", [MemoryEffects<[MemWrite]>]> {
   let summary = "Fill a tile buffer with a strided index sequence";
   let description = [{
@@ -524,6 +559,7 @@ def TL_ArangeOp : TL_Op<"arange", [MemoryEffects<[MemWrite]>]> {
       "`outs` `(` $dst `)` `offset` `(` $offset `)` `strides` `(` $strides `)` attr-dict `:` type($dst)";
   let hasVerifier = 1;
 }
+
 def TL_PowOp : TL_BinaryOp<"pow"> {
   let summary = "Elementwise power of two tile buffers";
   let description = [{ Destination-style vector pow: out = pow(lhs, rhs). Lowers to hivm.hir.vpow, which requires i32 operands. }];
@@ -537,7 +573,7 @@ def TL_XorOp : TL_BinaryOp<"xor"> {
 def TL_OrOp : TL_BinaryOp<"or"> {
   let summary = "Elementwise bitwise OR of two tile buffers";
   let description = [{ Destination-style vector or: out = lhs | rhs. }];
- }
+}
   
 def TL_AndOp : TL_BinaryOp<"and"> {
   let summary = "Elementwise bitwise AND of two tile buffers";

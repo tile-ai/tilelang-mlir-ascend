@@ -5,13 +5,11 @@
  * \file target/codegen_tlir.h
  * \brief TVM TIR -> TileLang TLIR (tl dialect) lowering.
  *
- * Expert-mode subset for the add case study:
- *   allocate -> tl.alloc
- *   tl.copy  -> tl.copy
- *   tl.npuir_add -> tl.add
- *   tl.npuir_sub/mul/div/max/min -> tl.sub/mul/div/max/min
- *   tl.npuir_set_flag -> tl.set_flag
- *   tl.npuir_pad -> tl.pad
+ * Covers the NPU expert-mode op set: alloc/copy, elementwise binary
+ * (add/sub/mul/div/max/min/pow/and/or/xor) and unary (exp/ln/rec/sqrt/
+ * rsqrt/abs/not/cos/erf/sigmoid/relu) ops, cast/bitcast, shifts,
+ * transpose/gather/sort/flip/pad/concat/arange/reshape, reduce,
+ * atomic add, debug print, and pipe/flag/block synchronization.
  *
  * HIVM/runtime ABI attrs are intentionally omitted; this is the middle IR.
  */
@@ -97,6 +95,10 @@ private:
   mlir::Value ToIndex(mlir::Value v);
   template <typename TLOpT, typename NpuirOpT>
   void EmitBinary(const CallNode *op);
+  void EmitPipeBarrier(const CallNode *op);
+  void EmitSyncBlockSet(const CallNode *op);
+  void EmitSyncBlockWait(const CallNode *op);
+  void EmitSyncBlock(const CallNode *op); // block_barrier / subblock_barrier
   void EmitVSigmoid(const CallNode *op);
   void EmitVRelu(const CallNode *op);
   mlir::tl::ReduceMode StringToReduceMode(const std::string &mode);

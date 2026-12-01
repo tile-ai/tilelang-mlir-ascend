@@ -373,6 +373,100 @@ struct ConvertBinary : public OpConversionPattern<TLOpT> {
   }
 };
 
+hivm::PIPE stringToHIVMPipe(StringRef pipeType) {
+  // Verified: TIR-level pipe_type strings match HIVM_PIPE_* case names
+  // without the "PIPE_" prefix (confirmed via pipe_barrier()'s docstring
+  // in tilelang/language/customize_npuir.py).
+  if (pipeType == "S")
+    return hivm::PIPE::PIPE_S;
+  if (pipeType == "V")
+    return hivm::PIPE::PIPE_V;
+  if (pipeType == "M")
+    return hivm::PIPE::PIPE_M;
+  if (pipeType == "MTE1")
+    return hivm::PIPE::PIPE_MTE1;
+  if (pipeType == "MTE2")
+    return hivm::PIPE::PIPE_MTE2;
+  if (pipeType == "MTE3")
+    return hivm::PIPE::PIPE_MTE3;
+  if (pipeType == "ALL")
+    return hivm::PIPE::PIPE_ALL;
+  if (pipeType == "MTE4")
+    return hivm::PIPE::PIPE_MTE4;
+  if (pipeType == "MTE5")
+    return hivm::PIPE::PIPE_MTE5;
+  if (pipeType == "V2")
+    return hivm::PIPE::PIPE_V2;
+  if (pipeType == "FIX")
+    return hivm::PIPE::PIPE_FIX;
+  llvm_unreachable("unknown pipe type string in tl.pipe_barrier");
+}
+
+hivm::TCoreType inferTCoreType(Operation *op) {
+  auto func = op->getParentOfType<func::FuncOp>();
+  if (!func)
+    return hivm::TCoreType::VECTOR;
+  auto tlCore = func->getAttrOfType<tl::CoreTypeAttr>("tl.core_type");
+  if (!tlCore)
+    return hivm::TCoreType::VECTOR;
+  switch (tlCore.getValue()) {
+  case tl::CoreType::AIC:
+    return hivm::TCoreType::CUBE;
+  case tl::CoreType::AIV:
+    return hivm::TCoreType::VECTOR;
+  case tl::CoreType::MIX:
+    // Not modeled yet in this TLIR subset; default to VECTOR.
+    return hivm::TCoreType::VECTOR;
+  }
+  return hivm::TCoreType::VECTOR;
+}
+
+hivm::SyncBlockInstrMode convertSyncInstrMode(tl::SyncInstrMode mode) {
+  switch (mode) {
+  case tl::SyncInstrMode::INTER_BLOCK:
+    return hivm::SyncBlockInstrMode::INTER_BLOCK_SYNCHRONIZATION;
+  case tl::SyncInstrMode::INTER_SUBBLOCK:
+    return hivm::SyncBlockInstrMode::INTER_SUBBLOCK_SYNCHRONIZATION;
+  case tl::SyncInstrMode::INTRA_BLOCK:
+    return hivm::SyncBlockInstrMode::INTRA_BLOCK_SYNCHRONIZATION;
+  }
+  return hivm::SyncBlockInstrMode::INTRA_BLOCK_SYNCHRONIZATION;
+}
+
+struct ConvertPipeBarrier : public OpConversionPattern<tl::PipeBarrierOp> {
+  using OpConversionPattern::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(tl::PipeBarrierOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    auto pipeAttr =
+        hivm::PipeAttr::get(op.getContext(), stringToHIVMPipe(op.getPipe()));
+    rewriter.replaceOpWithNewOp<hivm::PipeBarrierOp>(op, pipeAttr);
+    return success();
+  }
+};
+
+struct ConvertSyncBlockSet : public OpConversionPattern<tl::SyncBlockSetOp> {
+  using OpConversionPattern::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(tl::SyncBlockSetOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    auto *ctx = op.getContext();
+    auto tcoreTypeAttr = hivm::TCoreTypeAttr::get(ctx, inferTCoreType(op));
+    auto tpipeAttr = hivm::PipeAttr::get(ctx, stringToHIVMPipe(op.getPipe()));
+    auto pipeAttr = hivm::PipeAttr::get(ctx, hivm::PIPE::PIPE_S);
+    auto flagIdAttr = rewriter.getI64IntegerAttr(op.getFlagId());
+    auto instrModeAttr = hivm::SyncBlockInstrModeAttr::get(
+        ctx, convertSyncInstrMode(op.getSyncInstrMode()));
+    rewriter.replaceOpWithNewOp<hivm::SyncBlockSetOp>(
+        op, tcoreTypeAttr, tpipeAttr, pipeAttr,
+        /*static_flag_id=*/flagIdAttr, /*dynamic_flag_id=*/Value(),
+        /*ffts_base_addr=*/Value(), instrModeAttr);
+    return success();
+  }
+};
+  
 struct ConvertVSigmoid : public OpConversionPattern<tl::VSigmoidOp> {
   using OpConversionPattern::OpConversionPattern;
 
@@ -571,6 +665,23 @@ struct ConvertSort : public OpConversionPattern<tl::SortOp> {
   }
 };
 
+struct ConvertSyncBlockWait : public OpConversionPattern<tl::SyncBlockWaitOp> {
+  using OpConversionPattern::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(tl::SyncBlockWaitOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    auto *ctx = op.getContext();
+    auto tcoreTypeAttr = hivm::TCoreTypeAttr::get(ctx, inferTCoreType(op));
+    auto tpipeAttr = hivm::PipeAttr::get(ctx, hivm::PIPE::PIPE_S);
+    auto pipeAttr = hivm::PipeAttr::get(ctx, stringToHIVMPipe(op.getPipe()));
+    auto flagIdAttr = rewriter.getI64IntegerAttr(op.getFlagId());
+    rewriter.replaceOpWithNewOp<hivm::SyncBlockWaitOp>(
+        op, tcoreTypeAttr, tpipeAttr, pipeAttr,
+        /*static_flag_id=*/flagIdAttr, /*dynamic_flag_id=*/Value());
+    return success();
+  }
+};
 struct ConvertPrint : public OpConversionPattern<tl::PrintOp> {
   using OpConversionPattern::OpConversionPattern;
 
@@ -627,36 +738,44 @@ struct ConvertTLToHIVMPass : impl::ConvertTLToHIVMBase<ConvertTLToHIVMPass> {
       return converter.isLegal(op.getOperandTypes());
     });
 
-    RewritePatternSet patterns(ctx);
-    patterns.add<ConvertAlloc, ConvertCopy, ConvertAdd, ConvertTranspose,
-                 ConvertGather, ConvertVErf, ConvertPad, ConvertFlip,
-                 ConvertSort, ConvertCast, ConvertShr, ConvertShl,
-                 ConvertPrint, ConvertSub,   
-                 ConvertReduce, 
-                 ConvertVBitcast,ConvertConcat, ConvertArange,
-                 ConvertBinary<tl::MulOp, hivm::VMulOp>,
-                 ConvertBinary<tl::DivOp, hivm::VDivOp>,
-                 ConvertBinary<tl::MaxOp, hivm::VMaxOp>,
-                 ConvertBinary<tl::MinOp, hivm::VMinOp>, 
-                 ConvertVSigmoid>,
-                 ConvertBinary<tl::MinOp, hivm::VMinOp>,
-                 ConvertUnary<tl::VReluOp, hivm::VReluOp>,
-                 ConvertBinary<tl::AndOp, hivm::VAndOp>,
-                 ConvertUnary<tl::CosOp, hivm::VCosOp>,
-                 ConvertUnary<tl::LnOp, hivm::VLnOp>,
-                 ConvertUnary<tl::ExpOp, hivm::VExpOp>,
-                 ConvertUnary<tl::RecOp, hivm::VRecOp>,
-                 ConvertUnary<tl::RsqrtOp, hivm::VRsqrtOp>,
-                 ConvertUnary<tl::SqrtOp, hivm::VSqrtOp>,
-                 ConvertUnary<tl::AbsOp, hivm::VAbsOp>,
-                 ConvertUnary<tl::NotOp, hivm::VNotOp>,
-                 ConvertBinary<tl::PowOp, hivm::VPowOp>,
-                 ConvertBinary<tl::XorOp, hivm::VXorOp>,
-                 ConvertBinary<tl::OrOp, hivm::VOrOp>,
-                 ConvertBinary<tl::AndOp, hivm::VAndOp>,
-                 ConvertReshape,ConvertAtomicAdd,ConvertSetFlag, ConvertWaitFlag>(converter, ctx);
-    populateFunctionOpInterfaceTypeConversionPattern<func::FuncOp>(patterns,
-                                                                   converter);
+        RewritePatternSet patterns(ctx);
+    patterns.add<
+        // Memory / data movement
+        ConvertAlloc, ConvertCopy, ConvertVBitcast, ConvertReshape,
+        ConvertAtomicAdd,
+        // Layout / indexing
+        ConvertTranspose, ConvertGather, ConvertPad, ConvertFlip, ConvertSort,
+        ConvertConcat, ConvertArange,
+        // Elementwise binary
+        ConvertAdd, ConvertSub,
+        ConvertBinary<tl::MulOp, hivm::VMulOp>,
+        ConvertBinary<tl::DivOp, hivm::VDivOp>,
+        ConvertBinary<tl::MaxOp, hivm::VMaxOp>,
+        ConvertBinary<tl::MinOp, hivm::VMinOp>,
+        ConvertBinary<tl::PowOp, hivm::VPowOp>,
+        ConvertBinary<tl::AndOp, hivm::VAndOp>,
+        ConvertBinary<tl::OrOp, hivm::VOrOp>,
+        ConvertBinary<tl::XorOp, hivm::VXorOp>,
+        // Shifts / cast
+        ConvertShr, ConvertShl, ConvertCast,
+        // Elementwise unary
+        ConvertVErf, ConvertVSigmoid,
+        ConvertUnary<tl::VReluOp, hivm::VReluOp>,
+        ConvertUnary<tl::CosOp, hivm::VCosOp>,
+        ConvertUnary<tl::LnOp, hivm::VLnOp>,
+        ConvertUnary<tl::ExpOp, hivm::VExpOp>,
+        ConvertUnary<tl::RecOp, hivm::VRecOp>,
+        ConvertUnary<tl::RsqrtOp, hivm::VRsqrtOp>,
+        ConvertUnary<tl::SqrtOp, hivm::VSqrtOp>,
+        ConvertUnary<tl::AbsOp, hivm::VAbsOp>,
+        ConvertUnary<tl::NotOp, hivm::VNotOp>,
+        // Reduce
+        ConvertReduce,
+        // Sync / debug
+        ConvertPipeBarrier, ConvertSyncBlockSet, ConvertSyncBlockWait,
+        ConvertSetFlag, ConvertWaitFlag, ConvertPrint>(converter, ctx); 
+    
+    populateFunctionOpInterfaceTypeConversionPattern<func::FuncOp>(patterns, converter);
     populateReturnOpTypeConversionPattern(patterns, converter);
 
     if (failed(applyPartialConversion(getOperation(), target,

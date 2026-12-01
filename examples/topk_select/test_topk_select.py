@@ -127,17 +127,18 @@ def diagnose_long_row():
         trace_dir.mkdir(parents=True, exist_ok=True)
         (trace_dir / "input.mlir").write_text(Path(input_path).read_text())
         command = bishengir.build_compile_command(input_path, output_path, **kwargs)
-        command += ["--mlir-print-ir-after-all", "--mlir-disable-threading"]
+        command += ["--print-after-all", "--mlir-disable-threading"]
         with (trace_dir / "passes.mlir").open("w") as trace:
             result = subprocess.run(
                 command, stdout=subprocess.PIPE, stderr=trace, text=True
             )
         if result.returncode:
-            raise RuntimeError(f"TopK compiler trace failed: {result.returncode}")
+            print((trace_dir / "passes.mlir").read_text()[-4000:], flush=True)
+            return original_mlir_compile(input_path, output_path, **kwargs)
         return bishengir.CommandResult(command, result.returncode, result.stdout, "")
 
     try:
-        for tile in (1024, 512, 1056):
+        for tile in (512, 1056, 1024):
             bishengir.compile_mlir = (
                 capture_compile if tile == 1024 else original_mlir_compile
             )

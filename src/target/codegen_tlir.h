@@ -97,6 +97,7 @@ private:
   mlir::Value ToIndex(mlir::Value v);
   template <typename TLOpT, typename NpuirOpT>
   void EmitBinary(const CallNode *op);
+  void EmitVSigmoid(const CallNode *op);
   void EmitVRelu(const CallNode *op);
   mlir::tl::ReduceMode StringToReduceMode(const std::string &mode);
   void EmitReduce(const CallNode *op);

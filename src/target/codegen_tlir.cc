@@ -305,6 +305,13 @@ void CodeGenTileLangTLIR::EmitBinary(const CallNode *op) {
                          GetBufferValue(bin.Dst().GetBuffer()));
 }
 
+void CodeGenTileLangTLIR::EmitVSigmoid(const CallNode *op) {
+  tvm::tl::NpuirSigmoid sigmoid(op->args, vmap_);
+  builder_.create<::mlir::tl::VSigmoidOp>(builder_.getUnknownLoc(),
+                                          GetBufferValue(sigmoid.src),
+                                          GetBufferValue(sigmoid.dst));
+}
+
 void CodeGenTileLangTLIR::EmitVRelu(const CallNode *op) {
   tvm::tl::NpuirRelu relu(op->args, vmap_);
   builder_.create<::mlir::tl::VReluOp>(builder_.getUnknownLoc(),
@@ -561,7 +568,7 @@ mlir::Value CodeGenTileLangTLIR::VisitExpr_(const CallNode *op) {
   }
   if (op->op.same_as(Op::Get("tl.npuir_cast"))) {
     EmitCast(op);
-      return {};
+    return {};
   }
   if (op->op.same_as(Op::Get("tl.npuir_shr"))) {
     EmitShr(op);
@@ -575,8 +582,7 @@ mlir::Value CodeGenTileLangTLIR::VisitExpr_(const CallNode *op) {
     EmitPrintVar(op);
     return {};
   }
-  if (op->op.same_as(
-          Op::Get("tl.npuir_debug_print_buffer_value"))) { 
+  if (op->op.same_as(Op::Get("tl.npuir_debug_print_buffer_value"))) { 
     EmitPrintBuf(op);
       return {};
   }
@@ -615,6 +621,10 @@ mlir::Value CodeGenTileLangTLIR::VisitExpr_(const CallNode *op) {
     EmitBinary<::mlir::tl::MinOp, tvm::tl::NpuirMin>(op);
     return {};
   }
+  if (op->op.same_as(Op::Get("tl.npuir_sigmoid"))) {
+    EmitVSigmoid(op);
+    return {};
+  }    
   if (op->op.same_as(Op::Get("tl.npuir_relu"))) {
     EmitVRelu(op);
     return {};

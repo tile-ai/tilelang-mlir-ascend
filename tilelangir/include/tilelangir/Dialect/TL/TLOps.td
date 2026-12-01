@@ -156,7 +156,8 @@ def TL_CastOp : TL_Op<"cast", [
   let assemblyFormat =
       "`ins` `(` $src `)` `outs` `(` $dst `)` `round_mode` `(` $round_mode `)` attr-dict `:` type($src) `,` type($dst)";
   let hasVerifier = 1;
-  }
+}
+  
 def TL_ShrOp : TL_Op<"shr", [
     MemoryEffects<[MemRead, MemWrite]>,
     AllTypesMatch<["lhs", "rhs", "out"]>
@@ -183,6 +184,7 @@ def TL_ShrOp : TL_Op<"shr", [
       "`ins` `(` $lhs `,` $rhs `)` `outs` `(` $out `)` `round` `(` $round `)` attr-dict `:` type($lhs)";
        let hasVerifier = 1;
 }
+
 def TL_ShlOp : TL_Op<"shl", [
     MemoryEffects<[MemRead, MemWrite]>,
     AllTypesMatch<["lhs", "out"]>
@@ -274,6 +276,21 @@ def TL_MinOp : TL_BinaryOp<"min"> {
 }
 
 class TL_UnaryOp<string mnemonic> : TL_Op<mnemonic, [
+    MemoryEffects<[MemRead, MemWrite]>,
+    AllTypesMatch<["src", "dst"]>
+]> {
+  let arguments = (ins AnyMemRef:$src, AnyMemRef:$dst);
+  let assemblyFormat = "$src `,` $dst attr-dict `:` type($src)";
+  let hasVerifier = 1;
+}
+
+def TL_VSigmoidOp : TL_UnaryOp<"vsigmoid"> {
+  let summary = "Elementwise sigmoid activation";
+  let description = [{
+    Destination-style elementwise sigmoid: dst = 1 / (1 + exp(-src)).
+  }];
+}
+
   MemoryEffects<[MemRead, MemWrite]>,
   AllTypesMatch<["src", "dst"]>
 ]> {

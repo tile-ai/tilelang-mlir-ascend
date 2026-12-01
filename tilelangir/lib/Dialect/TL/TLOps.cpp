@@ -201,6 +201,17 @@ static LogicalResult verifyElementwiseBinary(Operation *op, Value lhsV,
   return success();
 }
 
+static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
+                                            Value dstV) {
+  auto src = llvm::cast<MemRefType>(srcV.getType());
+  auto dst = llvm::cast<MemRefType>(dstV.getType());
+  if (src.getElementType() != dst.getElementType())
+    return op->emitOpError("src and dst element types must match");
+  if (src.getShape() != dst.getShape())
+    return op->emitOpError("src and dst shapes must match");
+  return success();
+}
+
 LogicalResult MulOp::verify() {
   return verifyElementwiseBinary(getOperation(), getLhs(), getRhs(), getOut());
 }
@@ -229,6 +240,10 @@ LogicalResult AbsOp::verify() {
   return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
 }
 
+LogicalResult VSigmoidOp::verify() {
+  return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
+}
+
 LogicalResult NotOp::verify() {
   return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
 }
@@ -244,6 +259,7 @@ LogicalResult FlipOp::verify() {
     return emitOpError("axis out of range for operand rank");
   return success();
 }
+
 LogicalResult ConcatOp::verify() {
   auto dstTy = llvm::cast<MemRefType>(getDst().getType());
   int64_t axis = getAxis();
@@ -254,7 +270,6 @@ LogicalResult ConcatOp::verify() {
 
   if (getSrcs().empty())
     return emitOpError("expected at least one source operand");
-
   int64_t axisSum = 0;
   for (auto src : getSrcs()) {
     auto srcTy = llvm::cast<MemRefType>(src.getType());
@@ -271,7 +286,6 @@ LogicalResult ConcatOp::verify() {
     }
     axisSum += srcTy.getDimSize(axis);
   }
-
   if (axisSum != dstTy.getDimSize(axis))
     return emitOpError("sum of source sizes along axis (")
            << axisSum << ") does not match dst axis size ("
@@ -279,6 +293,7 @@ LogicalResult ConcatOp::verify() {
 
   return success();
 }
+
 LogicalResult ArangeOp::verify() {
   auto dst = llvm::cast<MemRefType>(getDst().getType());
   if (static_cast<int64_t>(getStrides().size()) != dst.getRank())
@@ -287,6 +302,7 @@ LogicalResult ArangeOp::verify() {
            << dst.getRank() << ")";
   return success();
 }
+
 LogicalResult ReshapeOp::verify() {
   auto src = llvm::cast<MemRefType>(getSrc().getType());
   auto result = llvm::cast<MemRefType>(getResult().getType());

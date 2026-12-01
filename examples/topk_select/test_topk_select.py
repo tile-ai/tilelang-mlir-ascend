@@ -119,7 +119,7 @@ def diagnose_long_row():
     expected = torch.arange(2048, dtype=torch.int32)
     original_compile = radix_select.compile_kernel
     try:
-        for multi_buffer in (True, False):
+        for multi_buffer, diagnostics in ((False, False), (True, True), (False, True)):
 
             def compile_diagnostic(main, multi_buffer=multi_buffer):
                 return tilelang.compile(
@@ -135,11 +135,12 @@ def diagnose_long_row():
             radix_select.build_selector.cache_clear()
             out = torch.full((1, 2048), -7, dtype=torch.int32, device="npu")
             print(
-                f"TopK diagnostic: equal N=16384 K=2048 multi_buffer={multi_buffer}",
+                f"TopK diagnostic: equal N=16384 K=2048 "
+                f"multi_buffer={multi_buffer} trace={diagnostics}",
                 flush=True,
             )
             kernel = radix_select.build_selector(
-                1, 16384, 2048, 1, 1024, False, True, raw.device.index, True
+                1, 16384, 2048, 1, 1024, False, True, raw.device.index, diagnostics
             )
             kernel(raw, starts, ends, out)
             torch.npu.synchronize()

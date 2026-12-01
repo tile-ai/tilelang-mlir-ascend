@@ -107,7 +107,7 @@ def _make_dequant(n, k, device_index):
     @T.prim_func
     def main(
         W: T.Tensor((n, k // 2), "uint8"),
-        GS: T.Tensor((n, groups), "uint8"),
+        GS: T.Tensor((n, groups), "int8"),
         Table: T.Tensor((1, 4096), "float16"),
         Out: T.Tensor((n, k), "float16"),
     ):
@@ -124,6 +124,7 @@ def _make_dequant(n, k, device_index):
             even = T.alloc_ub((1, BK // 2), "float16")
             odd = T.alloc_ub((1, BK // 2), "float16")
             result = T.alloc_ub((1, BK), "float16")
+            scale_code = T.alloc_ub((1,), "int32")
             T.copy(Table, table)
             T.vbrc(T.int32(15), mask)
             T.vbrc(T.int32(255), byte_mask)
@@ -133,15 +134,20 @@ def _make_dequant(n, k, device_index):
                 with T.If(task < tasks), T.Then():
                     row = task // groups
                     group = task % groups
-                    # Normalize signed byte promotion without scalar bitwise ops,
-                    # which are not lowered by the NPUIR code generator.
-                    scale_base = (T.cast(GS[row, group], "int32") % 256) * 16
+                    # Load signed storage explicitly, then recover its byte code.
+                    # uint8 -> int32 is sign-extended by this NPUIR revision;
+                    # modulo 256 cannot repair it because TIR removes the modulo.
+                    scale_code[0] = T.cast(GS[row, group], "int32")
+                    with T.If(scale_code[0] < 0), T.Then():
+                        scale_code[0] = scale_code[0] + 256
+                    scale_base = scale_code[0] * 16
                     T.copy(W[row : row + 1, group * 64 : group * 64 + 64], raw)
                     T.vcast(raw, wide)
                     T.vcast(wide, packed)
                     T.vand(packed, byte_mask, packed)
                     T.vand(packed, mask, low)
-                    T.vshr(packed, shift, high)
+                    # Nibble extraction must truncate, never round into the next code.
+                    T.vshr(packed, shift, high, round=False)
                     T.vadd(low, scale_base, low)
                     T.vadd(high, scale_base, high)
                     T.gather(table, even, low)
@@ -336,7 +342,7 @@ class GEMMW4A8FwdOp:
             out = torch.empty((m, n), dtype=torch.bfloat16, device=device)
             _make_decode(m, k, device.index)(activation.view(torch.uint8), decode, a)
             _make_dequant(n, k, device.index)(
-                packed_weight, weight_group_scale.view(torch.uint8), dequant, w
+                packed_weight, weight_group_scale.view(torch.int8), dequant, w
             )
             _make_gemm(m, n, k, device.index)(a, w, acc)
             _make_scale(m, n, device.index)(

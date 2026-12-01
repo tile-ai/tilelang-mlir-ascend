@@ -250,7 +250,7 @@ def test_npu_all_byte_encodings():
     scales = codes[:, None].expand(256, 4).contiguous()
     unpacked = torch.empty(256, 512, dtype=torch.float16, device=device)
     _make_dequant(256, 512, device.index)(
-        packed.to(device), scales.to(device), dequant, unpacked
+        packed.to(device), scales.view(torch.int8).to(device), dequant, unpacked
     )
     q = torch.empty(256, 512, dtype=torch.int16)
     q[:, ::2] = packed.to(torch.int16) & 15

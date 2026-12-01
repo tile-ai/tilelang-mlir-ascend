@@ -642,6 +642,53 @@ def _special_rows(vocab: int, dtype: torch.dtype) -> torch.Tensor:
     return rows
 
 
+def _check_top_k_stages(logits, k):
+    """Locate a mask mismatch without relaxing its bit-for-bit assertion."""
+    from .radix_reduce import build_cutoff, storage_info
+    from .top_k_split import build_keys
+
+    batch, vocab = logits.shape
+    dtype = str(logits.dtype).removeprefix("torch.")
+    storage, sign, infinity, _ = storage_info(dtype)
+    raw = logits.contiguous().view(getattr(torch, storage))
+    words = raw.cpu().to(torch.int64)
+    magnitude = words & (sign - 1)
+    expected_keys = torch.where(words < 0, sign - 1 - magnitude, sign + magnitude)
+    expected_keys[magnitude == 0] = sign
+    expected_keys[magnitude > infinity] = 2 * sign - 1
+    keys = torch.empty_like(logits, dtype=torch.int64)
+    build_keys(batch, vocab, dtype)(raw, keys)
+    torch.testing.assert_close(
+        keys.cpu(),
+        expected_keys,
+        rtol=0,
+        atol=0,
+        msg=lambda detail: f"Top-K key conversion failed\n{detail}",
+    )
+    cutoff = torch.empty(batch, dtype=torch.int64, device=logits.device)
+    unused = torch.empty(batch, 1, device=logits.device)
+    build_cutoff(batch, vocab, "int64", logits.element_size() * 8)(
+        keys, unused, k, cutoff
+    )
+    ranks = k.cpu().long().clamp(max=vocab) - 1
+    expected_cutoff = expected_keys.sort(-1, descending=True).values.gather(
+        1, ranks[:, None]
+    )[:, 0]
+    expected_cutoff[k.cpu() > vocab] = 0
+    print(
+        f"Top-K cutoff: actual={cutoff.cpu().tolist()}, "
+        f"expected={expected_cutoff.tolist()}",
+        flush=True,
+    )
+    torch.testing.assert_close(
+        cutoff.cpu(),
+        expected_cutoff,
+        rtol=0,
+        atol=0,
+        msg=lambda detail: f"Top-K cutoff selection failed\n{detail}",
+    )
+
+
 @pytest.mark.parametrize(
     "dtype, vocab",
     [
@@ -665,6 +712,8 @@ def test_top_k_mask_matches_the_reference_bit_for_bit(dtype: torch.dtype, vocab:
     )
     ref = top_k_mask(logits, k)
     out = _run(TopKMaskFwdOp(), logits, k)
+    if not torch.equal(out == -_INF, ref == -_INF):
+        _check_top_k_stages(logits, k)
     # Bit patterns, so that -0.0 kept where the reference keeps 0.0 is a failure.
     compare_outputs(out, ref, top_k_mask_verification(logits))
     k[3] = vocab

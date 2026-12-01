@@ -44,6 +44,28 @@ open ──(≥2 独立任务识别)──> recurring ──(提案产出)──
 
 ## Open
 
+### CG-2026-0021
+
+```yaml
+gap_id: CG-2026-0021
+layer: codegen
+capability: Unsigned byte to signed wider integer conversion preserves the wrong sign in NPUIR.
+blocked_algo: W4A8 scale bytes above 127 produce negative lookup indices and an NPU UB address exception.
+evidence:
+  - CI run 46425753252 job 141875132960 aborts in _make_dequant on the first NPU tail test; odd-numbered blocks report UB address out of bounds.
+  - The fixture gives odd-numbered weight rows negative FP8 scales, whose byte encodings have the high bit set.
+  - src/target/codegen_npuir_api.cc VisitExpr_(CastNode) selects ExtSIOp for a wider signed destination even when the source is uint8.
+  - Local compiler reproduction emits arith.extsi i8 to i32 for GS; TIR Simplify removes the modulo 256 because its input is declared uint8.
+  - Explicit int8 storage and a conditional addition of 256 survive TIR lowering and generate valid MLIR.
+workaround: View scale bytes as int8 and recover the unsigned code in an int32 UB scalar before table lookup; one scalar comparison and conditional addition per 128 weights.
+occurrences: 1
+tasks: [examples-migration-ci-20261201]
+toolchain_stamp: tilelang 0275ec1; CANN 8.5.0 A3 CI; local compiler-only reproduction with the existing x64 wheel, no local NPU
+status: open
+created_by: examples-migration-ci-20261201
+last_seen: examples-migration-ci-20261201
+```
+
 ### CG-2026-0019
 
 ```yaml

@@ -5,10 +5,11 @@
  * \file target/codegen_tlir.h
  * \brief TVM TIR -> TileLang TLIR (tl dialect) lowering.
  *
- * Expert-mode subset for the add case study:
- *   allocate -> tl.alloc
- *   tl.copy  -> tl.copy
- *   tl.npuir_add -> tl.add
+ * Covers the NPU expert-mode op set: alloc/copy, elementwise binary
+ * (add/sub/mul/div/max/min/pow/and/or/xor) and unary (exp/ln/rec/sqrt/
+ * rsqrt/abs/not/cos/erf/sigmoid/relu) ops, cast/bitcast, shifts,
+ * transpose/gather/sort/flip/pad/concat/arange/reshape, reduce,
+ * atomic add, debug print, and pipe/flag/block synchronization.
  *
  * HIVM/runtime ABI attrs are intentionally omitted; this is the middle IR.
  */
@@ -75,6 +76,8 @@ private:
   mlir::Attribute AddressSpaceAttr(mlir::tl::AddressSpace space);
   void EmitCopy(const CallNode *op);
   void EmitAdd(const CallNode *op);
+  void EmitTranspose(const CallNode *op);
+  void EmitGather(const CallNode *op);
   void EmitReshape(const CallNode *op);
   void EmitSort(const CallNode *op);
   void EmitCast(const CallNode *op);
@@ -83,6 +86,9 @@ private:
   void EmitPrintVar(const CallNode *op);
   void EmitPrintBuf(const CallNode *op);
   void EmitSub(const CallNode *op);
+  mlir::Value EmitBitcast(const CallNode *op);
+  void EmitVErf(const CallNode *op);
+  void EmitPad(const CallNode *op);
   void EmitFlip(const CallNode *op);
   void EmitConcat(const CallNode *op);
   void EmitArange(const CallNode *op);
@@ -93,8 +99,20 @@ private:
   void EmitSyncBlockSet(const CallNode *op);
   void EmitSyncBlockWait(const CallNode *op);
   void EmitSyncBlock(const CallNode *op); // block_barrier / subblock_barrier
+  void EmitVSigmoid(const CallNode *op);
+  void EmitVRelu(const CallNode *op);
+  mlir::tl::ReduceMode StringToReduceMode(const std::string &mode);
+  void EmitReduce(const CallNode *op);
+  void EmitSetFlag(const CallNode *op);
+  void EmitWaitFlag(const CallNode *op);
+  mlir::tl::Pipe PipeFromString(const std::string &pipe);
+  mlir::Value GetEventID(PrimExpr id);
+  void EmitAtomicAdd(const CallNode *op);
   template <typename TLOpT, typename NpuirOpT>
   void EmitUnary(const CallNode *op);
+
+  template <typename TLOpT, typename NpuirOpT>
+  void EmitUnaryVariadic(const CallNode *op);
 
   mlir::MLIRContext context_;
   mlir::OpBuilder builder_;

@@ -29,6 +29,18 @@ LogicalResult CopyOp::verify() {
   return success();
 }
 
+LogicalResult VBitcastOp::verify() {
+  auto src = llvm::cast<MemRefType>(getSource().getType());
+  auto res = llvm::cast<MemRefType>(getResult().getType());
+  if (src.getShape() != res.getShape())
+    return emitOpError("source and result shapes must match");
+  if (src.getElementType().getIntOrFloatBitWidth() !=
+      res.getElementType().getIntOrFloatBitWidth())
+    return emitOpError(
+        "source and result element types must have the same bit width");
+  return success();
+}
+
 LogicalResult AddOp::verify() {
   auto lhs = llvm::cast<MemRefType>(getLhs().getType());
   auto rhs = llvm::cast<MemRefType>(getRhs().getType());
@@ -41,6 +53,28 @@ LogicalResult AddOp::verify() {
   return success();
 }
 
+LogicalResult TransposeOp::verify() {
+  auto src = llvm::cast<MemRefType>(getSrc().getType());
+  auto dst = llvm::cast<MemRefType>(getDst().getType());
+  if (src.getElementType() != dst.getElementType())
+    return emitOpError("source and destination element types must match");
+  if (static_cast<int64_t>(getPermutation().size()) != src.getRank())
+    return emitOpError("permutation size must match operand rank");
+  return success();
+}
+
+LogicalResult GatherOp::verify() {
+  auto src = llvm::cast<MemRefType>(getSrc().getType());
+  auto indices = llvm::cast<MemRefType>(getIndices().getType());
+  auto dst = llvm::cast<MemRefType>(getDst().getType());
+  if (!llvm::isa<IntegerType>(indices.getElementType()))
+    return emitOpError("indices element type must be an integer type");
+  if (src.getElementType() != dst.getElementType())
+    return emitOpError("source and destination element types must match");
+  if (indices.getShape() != dst.getShape())
+    return emitOpError("indices and destination shapes must match");
+  return success();
+}
 LogicalResult SortOp::verify() {
   auto src = llvm::cast<MemRefType>(getSrc().getType());
   auto dstValue = llvm::cast<MemRefType>(getDstValue().getType());
@@ -167,6 +201,17 @@ static LogicalResult verifyElementwiseBinary(Operation *op, Value lhsV,
   return success();
 }
 
+static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
+                                            Value dstV) {
+  auto src = llvm::cast<MemRefType>(srcV.getType());
+  auto dst = llvm::cast<MemRefType>(dstV.getType());
+  if (src.getElementType() != dst.getElementType())
+    return op->emitOpError("src and dst element types must match");
+  if (src.getShape() != dst.getShape())
+    return op->emitOpError("src and dst shapes must match");
+  return success();
+}
+
 LogicalResult MulOp::verify() {
   return verifyElementwiseBinary(getOperation(), getLhs(), getRhs(), getOut());
 }
@@ -195,6 +240,10 @@ LogicalResult AbsOp::verify() {
   return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
 }
 
+LogicalResult VSigmoidOp::verify() {
+  return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
+}
+
 LogicalResult NotOp::verify() {
   return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
 }
@@ -210,6 +259,7 @@ LogicalResult FlipOp::verify() {
     return emitOpError("axis out of range for operand rank");
   return success();
 }
+
 LogicalResult ConcatOp::verify() {
   auto dstTy = llvm::cast<MemRefType>(getDst().getType());
   int64_t axis = getAxis();
@@ -220,7 +270,6 @@ LogicalResult ConcatOp::verify() {
 
   if (getSrcs().empty())
     return emitOpError("expected at least one source operand");
-
   int64_t axisSum = 0;
   for (auto src : getSrcs()) {
     auto srcTy = llvm::cast<MemRefType>(src.getType());
@@ -237,7 +286,6 @@ LogicalResult ConcatOp::verify() {
     }
     axisSum += srcTy.getDimSize(axis);
   }
-
   if (axisSum != dstTy.getDimSize(axis))
     return emitOpError("sum of source sizes along axis (")
            << axisSum << ") does not match dst axis size ("
@@ -245,6 +293,7 @@ LogicalResult ConcatOp::verify() {
 
   return success();
 }
+
 LogicalResult ArangeOp::verify() {
   auto dst = llvm::cast<MemRefType>(getDst().getType());
   if (static_cast<int64_t>(getStrides().size()) != dst.getRank())
@@ -253,6 +302,7 @@ LogicalResult ArangeOp::verify() {
            << dst.getRank() << ")";
   return success();
 }
+
 LogicalResult ReshapeOp::verify() {
   auto src = llvm::cast<MemRefType>(getSrc().getType());
   auto result = llvm::cast<MemRefType>(getResult().getType());
@@ -274,6 +324,21 @@ LogicalResult XorOp::verify() {
 LogicalResult OrOp::verify() {
   return verifyElementwiseBinary(getOperation(), getLhs(), getRhs(), getOut());
 }
+
+static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
+                                            Value dstV) {
+  auto src = llvm::cast<MemRefType>(srcV.getType());
+  auto dst = llvm::cast<MemRefType>(dstV.getType());
+  if (src.getElementType() != dst.getElementType())
+    return op->emitOpError("src and dst element types must match");
+  if (src.getShape() != dst.getShape())
+    return op->emitOpError("src and dst shapes must match");
+  return success();
+}
+
+LogicalResult VReluOp::verify() {
+  return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
+}
 LogicalResult AndOp::verify() {
   return verifyElementwiseBinary(getOperation(), getLhs(), getRhs(), getOut());
 }
@@ -290,5 +355,154 @@ static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
 }
 
 LogicalResult SqrtOp::verify() {
+  return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
+}
+
+static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
+                                            Value outV) {
+  auto src = llvm::cast<MemRefType>(srcV.getType());
+  auto out = llvm::cast<MemRefType>(outV.getType());
+  if (src.getElementType() != out.getElementType())
+    return op->emitOpError("operand element types must match");
+  if (src.getShape() != out.getShape())
+    return op->emitOpError("operand shapes must match");
+  return success();
+}
+
+LogicalResult RsqrtOp::verify() {
+  return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
+}
+
+LogicalResult PadOp::verify() {
+  auto src = llvm::cast<MemRefType>(getSrc().getType());
+  auto dst = llvm::cast<MemRefType>(getDst().getType());
+  if (src.getElementType() != dst.getElementType())
+    return emitOpError("source and destination element types must match");
+  if (src.getRank() != dst.getRank())
+    return emitOpError("source and destination ranks must match");
+  if (static_cast<int64_t>(getPermutation().size()) != src.getRank())
+    return emitOpError("permutation size must match operand rank");
+  return success();
+}
+
+  int64_t rank = src.getRank();
+  llvm::ArrayRef<int64_t> staticLow = getStaticLow();
+  llvm::ArrayRef<int64_t> staticHigh = getStaticHigh();
+  if (static_cast<int64_t>(staticLow.size()) != rank)
+    return emitOpError("static_low must have one entry per source rank");
+  if (static_cast<int64_t>(staticHigh.size()) != rank)
+    return emitOpError("static_high must have one entry per source rank");
+
+  int64_t numDynamicLow = llvm::count(staticLow, ShapedType::kDynamic);
+  int64_t numDynamicHigh = llvm::count(staticHigh, ShapedType::kDynamic);
+  if (static_cast<int64_t>(getLow().size()) != numDynamicLow)
+    return emitOpError("number of dynamic low operands must match the "
+                       "number of dynamic entries in static_low");
+  if (static_cast<int64_t>(getHigh().size()) != numDynamicHigh)
+    return emitOpError("number of dynamic high operands must match the "
+                       "number of dynamic entries in static_high");
+  return success();
+}
+
+LogicalResult VErfOp::verify() {
+  auto src = llvm::cast<MemRefType>(getSrc().getType());
+  auto dst = llvm::cast<MemRefType>(getDst().getType());
+  if (src.getElementType() != dst.getElementType())
+    return emitOpError("src and dst element types must match");
+  if (src.getShape() != dst.getShape())
+    return emitOpError("src and dst shapes must match");
+  return success();
+}
+
+LogicalResult AtomicAddOp::verify() {
+  auto src = llvm::cast<MemRefType>(getSrc().getType());
+  auto dst = llvm::cast<MemRefType>(getDst().getType());
+  if (src.getElementType() != dst.getElementType())
+    return emitOpError("source and destination element types must match");
+  if (src.getShape() != dst.getShape())
+    return emitOpError("source and destination shapes must match");
+  return success();
+}
+
+static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
+                                            Value outV) {
+  auto src = llvm::cast<MemRefType>(srcV.getType());
+  auto out = llvm::cast<MemRefType>(outV.getType());
+  if (src.getElementType() != out.getElementType())
+    return op->emitOpError("operand element types must match");
+  if (src.getShape() != out.getShape())
+    return op->emitOpError("operand shapes must match");
+  return success();
+}
+
+LogicalResult RecOp::verify() {
+  return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
+}
+
+static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
+                                            Value outV) {
+  auto src = llvm::cast<MemRefType>(srcV.getType());
+  auto out = llvm::cast<MemRefType>(outV.getType());
+  if (src.getElementType() != out.getElementType())
+    return op->emitOpError("operand element types must match");
+  if (src.getShape() != out.getShape())
+    return op->emitOpError("operand shapes must match");
+  return success();
+}
+
+LogicalResult ExpOp::verify() {
+  return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
+}
+
+static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
+                                            Value outV) {
+  auto src = llvm::cast<MemRefType>(srcV.getType());
+  auto out = llvm::cast<MemRefType>(outV.getType());
+  if (src.getElementType() != out.getElementType())
+    return op->emitOpError("operand element types must match");
+  if (src.getShape() != out.getShape())
+    return op->emitOpError("operand shapes must match");
+  return success();
+}
+
+LogicalResult LnOp::verify() {
+  return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
+}
+
+LogicalResult ReduceOp::verify() {
+  auto src = llvm::cast<MemRefType>(getSrc().getType());
+  auto dst = llvm::cast<MemRefType>(getDst().getType());
+  if (src.getElementType() != dst.getElementType())
+    return emitOpError("src and dst element types must match");
+  if (src.getRank() != dst.getRank())
+    return emitOpError("src and dst must have the same rank (keepdims)");
+  int64_t rank = src.getRank();
+  if (getReduceDims().empty())
+    return emitOpError("reduce_dims must not be empty");
+  if (static_cast<int64_t>(getReduceDims().size()) > rank)
+    return emitOpError("reduce_dims has more entries than src rank");
+  for (int64_t dim : getReduceDims()) {
+    if (dim < 0 || dim >= rank)
+      return emitOpError("reduce_dims entry ")
+             << dim << " is out of range for src of rank " << rank;
+    if (dst.getDimSize(dim) != 1)
+      return emitOpError("dst dim ")
+             << dim << " must be 1 for a reduced dimension (keepdims)";
+  }
+  return success();
+}
+
+static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
+                                            Value outV) {
+  auto src = llvm::cast<MemRefType>(srcV.getType());
+  auto out = llvm::cast<MemRefType>(outV.getType());
+  if (src.getElementType() != out.getElementType())
+    return op->emitOpError("operand element types must match");
+  if (src.getShape() != out.getShape())
+    return op->emitOpError("operand shapes must match");
+  return success();
+}
+
+LogicalResult CosOp::verify() {
   return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
 }

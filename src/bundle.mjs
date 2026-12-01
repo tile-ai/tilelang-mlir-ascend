@@ -25,6 +25,7 @@ export const TRANSACTION_SCHEMA_V1 = 'operator-harness/install-transaction@1';
 
 export const SKILL_NAMES = Object.freeze([
   'ascend950-simulation',
+  'ascend950-device-profiling',
   'harness-new-project',
   'harness-onboard',
   'harness-resume',

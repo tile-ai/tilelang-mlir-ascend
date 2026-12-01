@@ -176,6 +176,7 @@ export function normalizeEol(text) {
 
 export const EXTRA_MANAGED_SKILL_NAMES = Object.freeze([
   'ascend950-simulation',
+  'ascend950-device-profiling',
   'tilelang-ascend-generation',
   'tilelang-ascend-knowledge',
   'ascend-roofline',

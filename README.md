@@ -150,6 +150,7 @@ flowchart TD
 | `$tilelang-ascend-generation` | 阶段拆分、SIMD/SIMT 选择、物理存储预算与 `T.Pipelined` 自动流水增补指导 |
 | `$ascend-roofline` | 建立 Cube/Vector 分层 Roofline，计算 MFU、CSV 带宽利用率 BWU 并定位硬件瓶颈 |
 | `$ascend950-simulation` | Ascend950 `msprof op simulator` 仿真校验、GET/RLS 增强、npusim 导出与 Insight trace 兼容 |
+| `$ascend950-device-profiling` | Ascend950 实卡三模式流水-源码归因：TileLang 零屏障 `mark_stamp` + `PipeTimeline`、零改码 `-g` `InstrTimeline` / `Source,PCSampling` 与离线解析脚本 |
 
 ---
 

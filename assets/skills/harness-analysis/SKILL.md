@@ -35,7 +35,7 @@ description: 分析已有 TileLang 算子的精度/实现缺陷与性能瓶颈�
 
 ## 按实际分析方式绑定环境
 
-Ascend950 的 msprof 仿真与 trace 处理读取 [ascend950-simulation](../ascend950-simulation/SKILL.md)，按问题继续读取其 Insight 或 npusim 参考资料。该 Skill 自带离线增强/导出脚本；工具、SoC、频率和采集参数仍以 TASK 的 simulation 绑定为准。
+Ascend950 的 msprof 仿真与 trace 处理读取 [ascend950-simulation](../ascend950-simulation/SKILL.md)，按问题继续读取其 Insight 或 npusim 参考资料。该 Skill 自带离线增强/导出脚本；工具、SoC、频率和采集参数仍以 TASK 的 simulation 绑定为准。实卡 `PipeTimeline + mark_stamp` 阶段耗时归因与 `-g` `InstrTimeline` / `Source,PCSampling` 源码行阻塞分析读取 [ascend950-device-profiling](../ascend950-device-profiling/SKILL.md)，直接离线运行其 `parse_mark_stamp.py` / `parse_instr_timeline.py` 解析已有实卡产物；需要新实卡打标或 `InstrTimeline` 采集时，派发有界 `develop collect-only` 任务。
 
 执行新仿真时使用 TASK 固定的 **simulation 专属约定快照**（旧 trace 分析使用其历史身份）；实时 ENVIRONMENT 索引只核对变化与撤权，不替换本次绑定，按 [环境复用规则](../harness-prepare-environment/references/environment-contract.md) 核对必需能力。仿真有自己的机器/容器、工具链、运行限制、授权和预算；上板环境可用或允许测试，不代表允许仿真。只读源码或已有 trace 不要求新仿真环境 ready。新增实卡流水采集由 develop 的 collect-only 模式 按 device 约定完成后返回 analysis；不得借 analysis 扩大设备权限。
 

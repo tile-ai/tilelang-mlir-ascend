@@ -46,7 +46,8 @@ Ascend950 采集、GET/RLS 覆盖审计和 Insight 导出按随包的 [仿真 Sk
 
 完整多指标报告由 msopprof 的 PMU 分组重放及专项流水/插桩共同产生；原生 torch_npu 只补充调用映射和基础指标。先区分同一 pass 内的事件与跨重放统计，不能将后者拼成同时发生的流水；核对工具跟踪内存的恢复、L2 和任务队列等运行差异。复用工具的指标计算与字段解释，不根据指标名字猜测采集次数，也不把所有采集当作同一次未插桩执行。
 
-- PipeTimeline：观察 MTE2/V/MTE3（以及实际出现的 Cube/FIXP 等）空隙、重叠和等待，结合数据依赖判断 multibuffer 或同步改动是否有价值。采样空白不自动等于整个核空闲。
+- PipeTimeline：观察 MTE2/V/MTE3（以及实际出现的 Cube/FIXP 等）空隙、重叠和等待，结合数据依赖判断 multibuffer 或同步改动是否有价值。若包含 `mark_stamp` 打标（`Region<tag>` / `MarkStamp<tag>`），使用 [ascend950-device-profiling](../../ascend950-device-profiling/SKILL.md) 的 `parse_mark_stamp.py` 读取各子阶段真实耗时、排队延迟与稳态步距，并核对完整性告警。采样空白不自动等于整个核空闲。
+- InstrTimeline / Source,PCSampling（`-g` 诊断构建）：使用 [ascend950-device-profiling](../../ascend950-device-profiling/SKILL.md) 的 `parse_instr_timeline.py` 定位 Top WAIT 阻塞的 `.asc` 源码行；核对 1024 指令每 pipe 上限是否触发截断，超限时限定在已观测窗口内解释，长序列结合 `Source,PCSampling` Stall 分布互补。
 - PipeUtilization/Memory：核对忙碌比例、实际读写流量、带宽统计分母和单位。比例高不能单独证明与另一通道重叠，带宽低也可能来自访问离散或并发不足。
 - Occupancy：比较实际采集物理核的耗时和流量分布，检查分片、尾块与工作量倾斜；这是工具的核间负载视图，不直接等于 warp occupancy，也不由图上显示核数推断 grid。
 - Roofline：结合真实运算量、流量、dtype 与计算/带宽上限看相对位置；它是模型辅助判断，不直接作为性能达标结论。

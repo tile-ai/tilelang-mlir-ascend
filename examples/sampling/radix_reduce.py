@@ -7,6 +7,7 @@ import tilelang
 import tilelang.language as T
 
 TILE = 512
+CUTOFF_LANES = 4  # One 32-byte output slot per row/core.
 
 
 def compile_kernel(main):
@@ -51,7 +52,7 @@ def build_cutoff(batch, vocab, key_dtype, bits, weighted=False):
         Keys: T.Tensor((batch, vocab), key_dtype),
         Weights: T.Tensor((batch, weight_width), "float32"),
         Limit: T.Tensor((batch,), limit_dtype),
-        Cutoff: T.Tensor((batch,), "int64"),
+        Cutoff: T.Tensor((batch, CUTOFF_LANES), "int64"),
     ):
         with T.Kernel(blocks, is_npu=True) as (pid, _):
             keys = T.alloc_ub((TILE,), key_dtype)
@@ -62,13 +63,13 @@ def build_cutoff(batch, vocab, key_dtype, bits, weighted=False):
             above = T.alloc_ub((TILE,), "bool")
             reduced = T.alloc_ub((1,), "float32")
             total = T.alloc_ub((1,), "float32")
-            cutoff = T.alloc_ub((1,), "int64")
+            cutoff = T.alloc_ub((CUTOFF_LANES,), "int64")
             step = T.alloc_ub((1,), "int64")
             T.vbrc(T.float32(0.0), zero)
             for work in T.serial((batch + blocks - 1) // blocks):
                 row = work * blocks + pid
                 with T.If(row < batch), T.Then():
-                    cutoff[0] = T.int64(0)
+                    T.vbrc(T.int64(0), cutoff)
                     step[0] = T.int64(2 ** (bits - 1))
                     for _bit in T.serial(bits):
                         total[0] = T.float32(0)
@@ -98,6 +99,8 @@ def build_cutoff(batch, vocab, key_dtype, bits, weighted=False):
                         with T.If(total[0] >= T.cast(Limit[row], "float32")), T.Then():
                             cutoff[0] = cutoff[0] + step[0]
                         step[0] = step[0] // T.int64(2)
-                    Cutoff[row] = cutoff[0]
+                    # Avoid concurrent scalar GM stores into adjacent byte ranges.
+                    # Each core copies its own complete, aligned slot from UB.
+                    T.copy(cutoff, Cutoff[row, :])
 
     return compile_kernel(main)

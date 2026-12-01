@@ -644,7 +644,7 @@ def _special_rows(vocab: int, dtype: torch.dtype) -> torch.Tensor:
 
 def _check_top_k_stages(logits, k):
     """Locate a mask mismatch without relaxing its bit-for-bit assertion."""
-    from .radix_reduce import build_cutoff, storage_info
+    from .radix_reduce import CUTOFF_LANES, build_cutoff, storage_info
     from .top_k_split import build_keys
 
     batch, vocab = logits.shape
@@ -665,11 +665,15 @@ def _check_top_k_stages(logits, k):
         atol=0,
         msg=lambda detail: f"Top-K key conversion failed\n{detail}",
     )
-    cutoff = torch.empty(batch, dtype=torch.int64, device=logits.device)
+    cutoff = torch.full(
+        (batch, CUTOFF_LANES), -12345, dtype=torch.int64, device=logits.device
+    )
     unused = torch.empty(batch, 1, device=logits.device)
     build_cutoff(batch, vocab, "int64", logits.element_size() * 8)(
         keys, unused, k, cutoff
     )
+    assert (cutoff[:, 1:] == 0).all(), "Top-K output slot was not fully written"
+    cutoff = cutoff[:, 0]
     ranks = k.cpu().long().clamp(max=vocab) - 1
     expected_cutoff = expected_keys.sort(-1, descending=True).values.gather(
         1, ranks[:, None]
@@ -687,6 +691,20 @@ def _check_top_k_stages(logits, k):
         atol=0,
         msg=lambda detail: f"Top-K cutoff selection failed\n{detail}",
     )
+
+
+@pytest.mark.parametrize("batch", [6, 33])
+def test_top_k_cutoff_rows_are_independent(batch):
+    if not npu_available():
+        pytest.skip("requires Ascend NPU")
+    logits = _special_rows(4096, torch.bfloat16).repeat((batch + 5) // 6, 1)[:batch]
+    k = torch.tensor(
+        [1, 2048, 3, 2, 1024, 4096], device=logits.device, dtype=torch.int32
+    )
+    k = k.repeat((batch + 5) // 6)[:batch].contiguous()
+    for _ in range(3):
+        _check_top_k_stages(logits, k)
+        k = k.roll(1).contiguous()
 
 
 @pytest.mark.parametrize(

@@ -4,7 +4,7 @@ from functools import lru_cache
 
 import tilelang.language as T
 
-from .radix_reduce import TILE, compile_kernel, storage_info
+from .radix_reduce import CUTOFF_LANES, TILE, compile_kernel, storage_info
 
 
 @lru_cache(maxsize=128)
@@ -76,7 +76,7 @@ def build_top_p_write(batch, vocab, dtype):
         ProbabilityBits: T.Tensor((batch, vocab), "int32"),
         P: T.Tensor((batch,), "float32"),
         Maximum: T.Tensor((batch,), "float32"),
-        Cutoff: T.Tensor((batch,), "int64"),
+        Cutoff: T.Tensor((batch, CUTOFF_LANES), "int64"),
         Out: T.Tensor((batch, vocab), storage),
     ):
         with T.Kernel(blocks, is_npu=True) as (pid, _):
@@ -97,7 +97,7 @@ def build_top_p_write(batch, vocab, dtype):
                     T.vbrc(T.cast(0, "int32"), keys)
                     T.copy(Raw[row, start : start + count], raw[:count])
                     T.copy(ProbabilityBits[row, start : start + count], keys[:count])
-                    T.vbrc(T.cast(Cutoff[row], "int32"), threshold)
+                    T.vbrc(T.cast(Cutoff[row, 0], "int32"), threshold)
                     T.vcmp(keys, threshold, keep, "ge")
                     T.vselect(keep, raw, removed, out)
                     # The endpoint contract excludes underflowed zero probabilities.

@@ -70,12 +70,12 @@ class TopKMaskFwdOp:
         _npu(logits)
         if batch == 0:
             return torch.empty_like(logits)
-        from .radix_reduce import build_cutoff
+        from .radix_reduce import CUTOFF_LANES, build_cutoff
         from .top_k_split import build_keys, build_top_k_write
 
         x, k = _aligned(logits), _aligned(k)
         keys = _empty(x, x.shape, torch.int64)
-        cutoff = _empty(x, (batch,), torch.int64)
+        cutoff = _empty(x, (batch, CUTOFF_LANES), torch.int64)
         unused_weights = _empty(x, (batch, 1), torch.float32)
         out = torch.empty_like(x)
         build_keys(batch, vocab, _dtype(x))(_raw(x), keys)
@@ -111,12 +111,12 @@ class TopPMaskFwdOp:
         if batch == 0:
             return torch.empty_like(logits)
         from .masks import build_probabilities, build_top_p_write
-        from .radix_reduce import build_cutoff
+        from .radix_reduce import CUTOFF_LANES, build_cutoff
 
         x, p = _aligned(logits), _aligned(p)
         maximum = _maximum(x)
         probabilities = _empty(x, x.shape, torch.float32)
-        cutoff = _empty(x, (batch,), torch.int64)
+        cutoff = _empty(x, (batch, CUTOFF_LANES), torch.int64)
         out = torch.empty_like(x)
         build_probabilities(batch, vocab, _dtype(x))(x, maximum, probabilities)
         bits = probabilities.view(torch.int32)

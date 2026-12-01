@@ -94,10 +94,13 @@ def check(a, b, sizes, offsets, transpose_a, transpose_b, op=None):
     inputs = a, b, sizes, offsets
     before = tuple(x.clone() for x in inputs)
     op = op or GroupedGemmFwdOp(transpose_a=transpose_a, transpose_b=transpose_b)
+    print(f"Grouped GEMM: launch A={tuple(a.shape)} B={tuple(b.shape)}", flush=True)
     actual = op(*inputs)
+    actual_cpu = actual.cpu()  # Synchronize before reporting device completion.
+    print("Grouped GEMM: device complete; computing CPU reference", flush=True)
     expected = reference(*inputs, transpose_a, transpose_b)
     assert actual.device == a.device and actual.dtype == a.dtype
-    torch.testing.assert_close(actual.cpu(), expected, rtol=2e-2, atol=2e-2)
+    torch.testing.assert_close(actual_cpu, expected, rtol=2e-2, atol=2e-2)
     for value, previous in zip(inputs, before, strict=True):
         assert torch.equal(value, previous)
     if transpose_a:

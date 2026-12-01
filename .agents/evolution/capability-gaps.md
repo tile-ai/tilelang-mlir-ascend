@@ -44,6 +44,32 @@ open ──(≥2 独立任务识别)──> recurring ──(提案产出)──
 
 ## Open
 
+### CG-2026-0023
+
+```yaml
+gap_id: CG-2026-0023
+layer: codegen / runtime (scalar GM writeback suspected, not yet isolated)
+capability: Reliable per-row int64 cutoff materialization from scalar radix state.
+blocked_algo: Sampling top-k returns incorrect masks despite correct ordered keys.
+evidence:
+  - CI run 46607240583 job 142506187113 passes W4A8 and RoPE, but fails the six-row BF16 sampling regression.
+  - Its independent key-conversion check passes; cutoff rows 0 and 4 instead contain 72340172838076673 (0x0101010101010101), outside the 16-bit key range.
+  - Expected cutoffs are [49276,32768,65408,65535,49088,16383]; rows 1,2,3,5 match.
+  - The original lowered MLIR ends in a scalar memref.store into adjacent int64 output elements.
+  - docs/Tilelang.language/内存操作/T.copy.md supports explicit UB-to-GM int64 slices; the exact failure mechanism is not documented or proven by the available trace.
+workaround: >-
+  Materialize every cutoff via T.copy from a four-element UB buffer into a separate
+  32-byte row slot. Consumers read lane zero. Cost is 24 additional scratch bytes
+  per row; device validation of this workaround is pending. Add repeated six-row
+  and 33-row cutoff regressions with poisoned output slots.
+occurrences: 1
+tasks: [examples-migration-ci-20261201]
+toolchain_stamp: tilelang 8c922e4; CANN 8.5.0 A3 CI; no local NPU
+status: open
+created_by: examples-migration-ci-20261201
+last_seen: examples-migration-ci-20261201
+```
+
 ### CG-2026-0021
 
 ```yaml

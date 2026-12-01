@@ -54,9 +54,10 @@ tail copy tests in `testing/npuir/memory_ops`. `T.copy` stages bounded slices
 into L1, `T.gemm` accumulates into fp32 L0C, and `T.store_fixpipe` writes only
 the live rows and columns while converting to the operand dtype.
 
-NT/NN use a small device kernel to build exclusive tile counts, followed by a
-group-major flat tile walk. The launch boundary orders the prefix workspace;
-there is no host synchronization or per-group host launch. TN has one output
+NT/NN distribute each group's tiles across cores using its input row count.
+Routing stays on device and reads fresh sizes and offsets on every call;
+there is no intermediate tile-prefix kernel, workspace, host synchronization,
+or per-group host launch. TN has one output
 tile space per group and reads each group's packed contraction bounds on device.
 Every TN tile starts with a 16-deep zero MAD, so empty groups store zeros even
 after a previous tile has accumulated a nonzero result.

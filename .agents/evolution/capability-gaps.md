@@ -44,6 +44,34 @@ open ──(≥2 独立任务识别)──> recurring ──(提案产出)──
 
 ## Open
 
+### CG-2026-0022
+
+```yaml
+gap_id: CG-2026-0022
+layer: BishengIR / runtime (exact failing pass not yet identified)
+capability: Full-tile scalar radix selection produces empty histograms on the CANN 8.5.0 CI stack.
+blocked_algo: Long-row TopK returns only N padding when every input tile is full.
+evidence:
+  - CI run 46414436879 job 141836363303 fails 11 long-row cases while short windows and partial-tile forced plans pass.
+  - Run 46551808613 job 142320086524 records zero emitted indices and unchanged quota 2048; disabling auto multi-buffering alone does not fix it.
+  - Run 46604459398 job 142496670311 compares equal N=16384 K=2048 inputs with auto multi-buffering disabled; tiles 512 and 1024 return 2048 padding entries, while tile 1056 returns exactly indices 0 through 2047.
+  - That run's compiler input still contains the expected chunk loops. Its requested pass dump contains compiler warnings only, so the responsible optimization is unconfirmed.
+  - docs/Tilelang.language/内存操作/T.copy.md documents tail-tile extents; no full-tile scalar-selection restriction is documented. The backend attribution is an inference from these controls.
+workaround: >-
+  Select a 32-aligned non-divisor tile from 1024 through 1184 and retain a padded
+  tail for resident rows. Their LCM exceeds 2**31, covering every supported length.
+  Disable auto multi-buffering for selection, matching the successful device control.
+  At most 1920 extra explicit UB bytes for streaming/general; resident padding grows
+  by at most 64 elements and its dispatch budget is updated. No compiler fix or
+  performance improvement is claimed; generalization requires the next NPU CI run.
+occurrences: 1
+tasks: [tileops-pr81-topk-stage2-20261130]
+toolchain_stamp: tilelang 7b9784f; CANN 8.5.0 A3 CI; no NPU on the local development host
+status: open
+created_by: tileops-pr81-topk-stage2-20261130
+last_seen: tileops-pr81-topk-ci-20261201
+```
+
 ### CG-2026-0020
 
 ```yaml

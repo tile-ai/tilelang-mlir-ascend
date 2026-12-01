@@ -32,13 +32,23 @@ the selected set is deterministic. Neither scores nor bounds are modified.
 | --- | --- |
 | `radix_select.py` | Four exact byte-histogram rounds with int32 counts; grouped/large-row fallback. |
 | `simd_select.py` | Keep normalized row keys in UB when the workspace estimate fits 96 KiB. |
-| `streaming_select.py` | Scan 1024-element tiles; emit disjoint accepted ranges before refining the next byte. |
+| `streaming_select.py` | Scan bounded tiles with a partial final tile; emit disjoint accepted ranges before refining the next byte. |
 | `topk_select.py` | Public callable and resident/streaming/general dispatch. |
 | `test_topk_select_ascend.py` | Standalone `test_topk_select.py` with source boundaries and forced-plan checks. |
 
 Auto dispatch prefers resident rows, then streaming for single-group long rows,
 then the general selector. Pass `implementation="resident"`, `"streaming"`, or
 `"radix"` to force a plan; invalid resident/streaming plans raise `ValueError`.
+
+CANN 8.5.0 CI exposed incorrect results for the selector's full-tile path:
+N=16384 returned only padding with tiles of 512 or 1024, while tile 1056
+returned the correct indices. Streaming/general plans now choose the first
+32-aligned size from 1024 through 1184 that does not divide N. These candidates'
+least common multiple exceeds the supported int32 row length, so a partial
+final tile always exists. Resident buffers likewise include an unused padded
+tail. Selection disables automatic multi-buffering, matching the successful
+device control. The precise backend pass responsible remains unidentified;
+this is an operator workaround, not a compiler fix.
 
 The original `SimdVF/dhistv2` and SIMT atomics are replaced with NPUIR scalar
 histogram updates and vector buffer initialization. Exact FP32 ordering uses
@@ -65,7 +75,8 @@ python examples/topk_select/test_topk_select.py
 CPU contract tests do not need TileLang or an NPU. Device tests skip only when
 hardware is absent; compilation/runtime failures remain failures. The tests
 cover all source decode/window patterns and public shapes, plus NaNs/infinities,
-forced plans and the 256/257-index output boundary. The local checks use the
+forced plans, aligned row lengths and the 256/257-index output boundary.
+The local checks use the
 same compiler build as the first-stage CI and execute lowered TIR against an
 independent floating-point reference. NPU runtime and performance require CI
 or a device host; compiler-only and TIR checks do not replace those tests.

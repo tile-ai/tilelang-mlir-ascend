@@ -63,16 +63,6 @@ jobs:
           mv tilelang _tilelang_src
         fi
 
-    - name: Run TopK selection preflight
-      if: github.event.pull_request.number == 284
-      env:
-        TILELANG_CLEAR_CACHE: "1"
-      shell: bash
-      run: |
-        set -euo pipefail
-        mkdir -p testing/npuir/output/examples
-        python examples/topk_select/test_topk_select.py 2>&1 | tee testing/npuir/output/examples/topk-preflight.log
-
     - name: Run npuir examples (python scripts)
       env:
         TILELANG_CLEAR_CACHE: "1"

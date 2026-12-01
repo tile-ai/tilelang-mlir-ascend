@@ -5,13 +5,12 @@ from functools import lru_cache
 import tilelang.language as T
 
 from .keys import compile_kernel
-from .plans import TILE, OUTPUT_TILE
+from .plans import OUTPUT_TILE, selection_tile
 
 
 @lru_cache(maxsize=128)
-def build_selector(
-    rows, length, top_k, groups, tile, resident, early_emit, device, diagnostics=False
-):
+def build_selector(rows, length, top_k, groups, resident, early_emit, device):
+    tile = selection_tile(length, resident)
     blocks = min(rows, 32)
     chunks = (length + tile - 1) // tile
 
@@ -66,7 +65,6 @@ def build_selector(
             state = T.alloc_ub((4,), "int32")
             # Current prefix, radix step, previous exclusive upper bound.
             prefix = T.alloc_ub((3,), "int64")
-            diagnostic_bounds = T.alloc_ub((2,), "int32")
 
             for work in T.serial((rows + blocks - 1) // blocks):
                 row = work * blocks + pid
@@ -110,17 +108,6 @@ def build_selector(
                                     load_keys(
                                         Raw, Starts, Ends, raw, keys, row, start, count
                                     )
-                                if diagnostics:
-                                    with T.If(chunk == 0), T.Then():
-                                        T.print(raw[:4], "topk raw first chunk")
-                                        T.print(keys[:4], "topk keys first chunk")
-                                        diagnostic_bounds[0] = T.cast(
-                                            keys[0] >= prefix[0], "int32"
-                                        )
-                                        diagnostic_bounds[1] = T.cast(
-                                            keys[0] < prefix[2], "int32"
-                                        )
-                                        T.print(diagnostic_bounds, "topk lower/upper")
                                 for j in T.serial(count):
                                     with (
                                         T.If(
@@ -134,8 +121,6 @@ def build_selector(
                                             "int32",
                                         )
                                         hist[digit] = hist[digit] + 1
-                            if diagnostics:
-                                T.print(hist, "topk histogram")
                             state[1] = 0
                             for bucket in T.serial(256):
                                 with T.If(state[1] == 0), T.Then():
@@ -147,9 +132,6 @@ def build_selector(
                                             + T.cast(255 - bucket, "int64") * prefix[1]
                                         )
                                         state[1] = 1
-                            if diagnostics:
-                                T.print(prefix, "topk prefix/step/upper")
-                                T.print(state, "topk quota/bin/buffered/emitted")
                             if early_emit:
                                 # Disjoint accepted ranges are emitted once, before refinement.
                                 for chunk in T.serial(chunks):
@@ -191,12 +173,10 @@ def build_selector(
                                 result[: state[2]],
                                 Out[row, state[3] - state[2] : state[3]],
                             )
-                        if diagnostics:
-                            T.print(state, "topk final quota/bin/buffered/emitted")
 
-    return compile_kernel(main)
+    return compile_kernel(main, auto_multi_buffer=False)
 
 
 def topk_select_ascend(rows, length, top_k, groups, device):
     """General grouped/large-row fallback with bounded UB and exact int32 counts."""
-    return build_selector(rows, length, top_k, groups, TILE, False, False, device)
+    return build_selector(rows, length, top_k, groups, False, False, device)

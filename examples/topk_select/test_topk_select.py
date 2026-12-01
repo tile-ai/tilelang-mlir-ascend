@@ -18,13 +18,19 @@ if __name__ == "__main__":
     )
 else:
     from . import TopKSelectFwdOp, topk_select
-    from .plans import select_implementation, workspace_bytes, WORKSPACE_LIMIT
+    from .plans import (
+        MAX_STREAMING_TILE,
+        TILE,
+        WORKSPACE_LIMIT,
+        select_implementation,
+        selection_tile,
+        workspace_bytes,
+    )
 
 with contextlib.suppress(ImportError):
     import torch_npu  # noqa: F401
 
 HAS_NPU = hasattr(torch, "npu") and torch.npu.is_available()
-_DIAGNOSED = False
 device_test = pytest.mark.skipif(not HAS_NPU, reason="requires Ascend NPU")
 
 
@@ -40,7 +46,32 @@ device_test = pytest.mark.skipif(not HAS_NPU, reason="requires Ascend NPU")
 def test_dispatch(length, groups, expected):
     assert select_implementation(length, 1, groups) == expected
     if expected == "resident":
-        assert workspace_bytes((length + 63) // 64 * 64) <= WORKSPACE_LIMIT
+        assert workspace_bytes(selection_tile(length, True)) <= WORKSPACE_LIMIT
+
+
+def test_tile_candidates_cover_all_int32_lengths():
+    common_multiple = 1
+    for tile in range(TILE, MAX_STREAMING_TILE + 1, 32):
+        if common_multiple < 2**31:
+            chosen = selection_tile(common_multiple)
+            assert common_multiple % chosen != 0
+            assert chosen % 32 == 0 and chosen <= MAX_STREAMING_TILE
+            assert workspace_bytes(chosen) <= WORKSPACE_LIMIT
+        common_multiple = math.lcm(common_multiple, tile)
+    assert common_multiple >= 2**31
+    assert selection_tile(16384) == 1056
+    assert selection_tile(math.lcm(1024, 1056)) == 1088
+
+
+@pytest.mark.parametrize("length", [64, 1024, 2048, 4097, 7616])
+def test_resident_padding_and_dispatch_budget(length):
+    tile = selection_tile(length, True)
+    assert tile > length and tile % 64 == 0
+    if workspace_bytes(tile) <= WORKSPACE_LIMIT:
+        assert select_implementation(length, 1, 1) == "resident"
+    else:
+        with pytest.raises(ValueError, match="workspace"):
+            select_implementation(length, 1, 1, "resident")
 
 
 @pytest.mark.parametrize(
@@ -96,86 +127,9 @@ def check(scores, starts, ends, k, implementation="auto"):
         output = op(scores, starts, ends)
         assert output.dtype == torch.int32 and output.device == scores.device
         assert output.shape == expected.shape
-        actual = output.cpu().sort(-1).values
-        if not torch.equal(actual, expected):
-            diagnose_long_row()
-        assert torch.equal(actual, expected)
+        assert torch.equal(output.cpu().sort(-1).values, expected)
     assert torch.equal(scores.cpu().contiguous().view(torch.int32), original_bits)
     assert torch.equal(starts.cpu(), cpu_starts) and torch.equal(ends.cpu(), cpu_ends)
-
-
-def diagnose_long_row():
-    """Preserve a bounded device trace when the first numerical check fails."""
-    global _DIAGNOSED
-    if _DIAGNOSED:
-        return
-    _DIAGNOSED = True
-    import tilelang
-    import subprocess
-    from tilelang.contrib import bishengir
-    from . import radix_select
-
-    raw = torch.ones((1, 16384), device="npu").view(torch.int32)
-    starts = torch.zeros(1, dtype=torch.int32, device="npu")
-    ends = torch.full_like(starts, 16384)
-    expected = torch.arange(2048, dtype=torch.int32)
-    original_compile = radix_select.compile_kernel
-    original_mlir_compile = bishengir.compile_mlir
-
-    def capture_compile(input_path, output_path, **kwargs):
-        trace_dir = Path("testing/npuir/output/topk-compiler")
-        trace_dir.mkdir(parents=True, exist_ok=True)
-        (trace_dir / "input.mlir").write_text(Path(input_path).read_text())
-        command = bishengir.build_compile_command(input_path, output_path, **kwargs)
-        command += ["--print-after-all", "--mlir-disable-threading"]
-        with (trace_dir / "passes.mlir").open("w") as trace:
-            result = subprocess.run(
-                command, stdout=subprocess.PIPE, stderr=trace, text=True
-            )
-        if result.returncode:
-            print((trace_dir / "passes.mlir").read_text()[-4000:], flush=True)
-            return original_mlir_compile(input_path, output_path, **kwargs)
-        return bishengir.CommandResult(command, result.returncode, result.stdout, "")
-
-    try:
-        for tile in (512, 1056, 1024):
-            bishengir.compile_mlir = (
-                capture_compile if tile == 1024 else original_mlir_compile
-            )
-
-            def compile_diagnostic(main):
-                return tilelang.compile(
-                    main,
-                    target="npuir",
-                    pass_configs={
-                        tilelang.PassConfigKey.NPUIR_ENABLE_AUTO_MULTI_BUFFER: False,
-                        tilelang.PassConfigKey.NPUIR_DISABLE_HIVM_AUTO_INJECT_SYNC: False,
-                    },
-                )
-
-            radix_select.compile_kernel = compile_diagnostic
-            radix_select.build_selector.cache_clear()
-            out = torch.full((1, 2048), -7, dtype=torch.int32, device="npu")
-            print(
-                f"TopK diagnostic: equal N=16384 K=2048 tile={tile}",
-                flush=True,
-            )
-            kernel = radix_select.build_selector(
-                1, 16384, 2048, 1, tile, False, True, raw.device.index, False
-            )
-            kernel(raw, starts, ends, out)
-            torch.npu.synchronize()
-            actual = out.cpu()[0].sort().values
-            print(
-                f"TopK diagnostic: match={torch.equal(actual, expected)}, "
-                f"padding={(actual == 16384).sum().item()}, "
-                f"first={actual[:16].tolist()}, last={actual[-16:].tolist()}",
-                flush=True,
-            )
-    finally:
-        bishengir.compile_mlir = original_mlir_compile
-        radix_select.compile_kernel = original_compile
-        radix_select.build_selector.cache_clear()
 
 
 @device_test
@@ -278,5 +232,37 @@ def test_forced_plans(implementation, k):
         torch.tensor([[1]], dtype=torch.int32).npu(),
         torch.tensor([[1025]], dtype=torch.int32).npu(),
         k,
+        implementation,
+    )
+
+
+@device_test
+@pytest.mark.parametrize(
+    "length,implementation",
+    [
+        (1024, "resident"),
+        (2048, "resident"),
+        (1024, "radix"),
+        (2048, "streaming"),
+        (16384, "radix"),
+        (33792, "streaming"),
+        (33792, "radix"),
+        (65536, "streaming"),
+    ],
+)
+@pytest.mark.parametrize("pattern", ["equal", "special"])
+def test_aligned_row_selection(length, implementation, pattern):
+    values = torch.ones(length)
+    if pattern == "special":
+        values = (torch.arange(length) % 19 - 9).float()
+        values[::17] = float("nan")
+        values[1::17] = float("inf")
+        values[2::17] = -float("inf")
+        values[3::17] = -0.0
+    check(
+        values.reshape(1, 1, length, 1).npu(),
+        torch.tensor([[0]], dtype=torch.int32).npu(),
+        torch.tensor([[length]], dtype=torch.int32).npu(),
+        257,
         implementation,
     )

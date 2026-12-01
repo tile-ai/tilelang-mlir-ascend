@@ -66,6 +66,7 @@ def build_selector(
             state = T.alloc_ub((4,), "int32")
             # Current prefix, radix step, previous exclusive upper bound.
             prefix = T.alloc_ub((3,), "int64")
+            diagnostic_bounds = T.alloc_ub((2,), "int32")
 
             for work in T.serial((rows + blocks - 1) // blocks):
                 row = work * blocks + pid
@@ -109,6 +110,17 @@ def build_selector(
                                     load_keys(
                                         Raw, Starts, Ends, raw, keys, row, start, count
                                     )
+                                if diagnostics:
+                                    with T.If(chunk == 0), T.Then():
+                                        T.print(raw[:4], "topk raw first chunk")
+                                        T.print(keys[:4], "topk keys first chunk")
+                                        diagnostic_bounds[0] = T.cast(
+                                            keys[0] >= prefix[0], "int32"
+                                        )
+                                        diagnostic_bounds[1] = T.cast(
+                                            keys[0] < prefix[2], "int32"
+                                        )
+                                        T.print(diagnostic_bounds, "topk lower/upper")
                                 for j in T.serial(count):
                                     with (
                                         T.If(
@@ -122,6 +134,8 @@ def build_selector(
                                             "int32",
                                         )
                                         hist[digit] = hist[digit] + 1
+                            if diagnostics:
+                                T.print(hist, "topk histogram")
                             state[1] = 0
                             for bucket in T.serial(256):
                                 with T.If(state[1] == 0), T.Then():

@@ -111,6 +111,8 @@ def diagnose_long_row():
         return
     _DIAGNOSED = True
     import tilelang
+    import subprocess
+    from tilelang.contrib import bishengir
     from . import radix_select
 
     raw = torch.ones((1, 16384), device="npu").view(torch.int32)
@@ -118,15 +120,34 @@ def diagnose_long_row():
     ends = torch.full_like(starts, 16384)
     expected = torch.arange(2048, dtype=torch.int32)
     original_compile = radix_select.compile_kernel
-    try:
-        for multi_buffer, diagnostics in ((False, False), (True, True), (False, True)):
+    original_mlir_compile = bishengir.compile_mlir
 
-            def compile_diagnostic(main, multi_buffer=multi_buffer):
+    def capture_compile(input_path, output_path, **kwargs):
+        trace_dir = Path("testing/npuir/output/topk-compiler")
+        trace_dir.mkdir(parents=True, exist_ok=True)
+        (trace_dir / "input.mlir").write_text(Path(input_path).read_text())
+        command = bishengir.build_compile_command(input_path, output_path, **kwargs)
+        command += ["--mlir-print-ir-after-all", "--mlir-disable-threading"]
+        with (trace_dir / "passes.mlir").open("w") as trace:
+            result = subprocess.run(
+                command, stdout=subprocess.PIPE, stderr=trace, text=True
+            )
+        if result.returncode:
+            raise RuntimeError(f"TopK compiler trace failed: {result.returncode}")
+        return bishengir.CommandResult(command, result.returncode, result.stdout, "")
+
+    try:
+        for tile in (1024, 512, 1056):
+            bishengir.compile_mlir = (
+                capture_compile if tile == 1024 else original_mlir_compile
+            )
+
+            def compile_diagnostic(main):
                 return tilelang.compile(
                     main,
                     target="npuir",
                     pass_configs={
-                        tilelang.PassConfigKey.NPUIR_ENABLE_AUTO_MULTI_BUFFER: multi_buffer,
+                        tilelang.PassConfigKey.NPUIR_ENABLE_AUTO_MULTI_BUFFER: False,
                         tilelang.PassConfigKey.NPUIR_DISABLE_HIVM_AUTO_INJECT_SYNC: False,
                     },
                 )
@@ -135,12 +156,11 @@ def diagnose_long_row():
             radix_select.build_selector.cache_clear()
             out = torch.full((1, 2048), -7, dtype=torch.int32, device="npu")
             print(
-                f"TopK diagnostic: equal N=16384 K=2048 "
-                f"multi_buffer={multi_buffer} trace={diagnostics}",
+                f"TopK diagnostic: equal N=16384 K=2048 tile={tile}",
                 flush=True,
             )
             kernel = radix_select.build_selector(
-                1, 16384, 2048, 1, 1024, False, True, raw.device.index, diagnostics
+                1, 16384, 2048, 1, tile, False, True, raw.device.index, False
             )
             kernel(raw, starts, ends, out)
             torch.npu.synchronize()
@@ -152,6 +172,7 @@ def diagnose_long_row():
                 flush=True,
             )
     finally:
+        bishengir.compile_mlir = original_mlir_compile
         radix_select.compile_kernel = original_compile
         radix_select.build_selector.cache_clear()
 

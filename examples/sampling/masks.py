@@ -28,14 +28,14 @@ def build_probabilities(batch, vocab, dtype):
             valid = T.alloc_ub((TILE,), "bool")
             reduced = T.alloc_ub((1,), "float32")
             mass = T.alloc_ub((1,), "float32")
-            maximum = T.alloc_ub((1,), "float32")
+            maximum = T.alloc_ub((MAXIMUM_LANES,), "float32")
             T.arange(lanes, [1], 0)
             for work in T.serial((batch + blocks - 1) // blocks):
                 row = work * blocks + pid
                 with T.If(row < batch), T.Then():
                     mass[0] = T.float32(0)
-                    T.copy(Maximum[row, :1], maximum)
-                    T.vbrc(maximum, largest)
+                    T.copy(Maximum[row, :], maximum)
+                    T.vbrc(maximum[0], largest)
                     for chunk in T.serial(chunks):
                         start = chunk * TILE
                         count = T.min(TILE, vocab - start)
@@ -71,6 +71,76 @@ def build_probabilities(batch, vocab, dtype):
                         T.copy(
                             values[:count], Probabilities[row, start : start + count]
                         )
+                    # Lane zero remains the maximum; lane one carries the sum
+                    # for the subsequent subnormal repair kernel.
+                    maximum[1] = mass[0]
+                    T.copy(maximum, Maximum[row, :])
+
+    return compile_kernel(main)
+
+
+@lru_cache(maxsize=128)
+def build_repair_subnormal_probabilities(batch, vocab, dtype):
+    """Recover tiny probabilities using normal FP32 arithmetic and integer stores."""
+    chunks = (vocab + TILE - 1) // TILE
+    tasks = batch * chunks
+    blocks = min(tasks, 32)
+
+    @T.prim_func
+    def main(
+        X: T.Tensor((batch, vocab), dtype),
+        RowStats: T.Tensor((batch, MAXIMUM_LANES), "float32"),
+        ProbabilityBits: T.Tensor((batch, vocab), "int32"),
+    ):
+        with T.Kernel(blocks, is_npu=True) as (pid, _):
+            raw = T.alloc_ub((TILE,), dtype)
+            scaled = T.alloc_ub((TILE,), "float32")
+            row_stats = T.alloc_ub((MAXIMUM_LANES,), "float32")
+            largest = T.alloc_ub((TILE,), "float32")
+            denominator = T.alloc_ub((TILE,), "float32")
+            bits = T.alloc_ub((TILE,), "int32")
+            repaired = T.alloc_ub((TILE,), "int32")
+            normal_min = T.alloc_ub((TILE,), "int32")
+            zero_bits = T.alloc_ub((TILE,), "int32")
+            tiny = T.alloc_ub((TILE,), "bool")
+            nonnegative = T.alloc_ub((TILE,), "bool")
+            T.vbrc(T.int32(8388608), normal_min)
+            T.vbrc(T.int32(0), zero_bits)
+            for work in T.serial((tasks + blocks - 1) // blocks):
+                task = work * blocks + pid
+                with T.If(task < tasks), T.Then():
+                    row = task // chunks
+                    start = task % chunks * TILE
+                    count = T.min(TILE, vocab - start)
+                    T.vbrc(T.cast(0, dtype), raw)
+                    T.vbrc(T.int32(0), bits)
+                    T.copy(X[row, start : start + count], raw[:count])
+                    T.copy(ProbabilityBits[row, start : start + count], bits[:count])
+                    if dtype == "float32":
+                        T.copy(raw, scaled)
+                    else:
+                        T.vcast(raw, scaled, round_mode="rint")
+                    T.copy(RowStats[row, :], row_stats)
+                    T.vbrc(row_stats[0], largest)
+                    T.vbrc(row_stats[1], denominator)
+                    T.vsub(scaled, largest, scaled)
+                    # exp(delta/2) remains normal wherever the final FP32
+                    # probability can be nonzero. Scaling by exact powers of
+                    # two avoids a subnormal intermediate and exponent shifts.
+                    T.vmul(scaled, T.float32(0.5), scaled)
+                    T.vexp(scaled, scaled)
+                    T.vmul(scaled, T.float32(2**63), scaled)
+                    T.vmul(scaled, scaled, scaled)
+                    T.vdiv(scaled, denominator, scaled)  # probability * 2**126
+                    T.vmin(scaled, T.float32(1.0), scaled)
+                    T.vmul(scaled, T.float32(2**23), scaled)
+                    # Subnormal FP32 bit patterns are round(probability * 2**149).
+                    T.vcast(scaled, repaired, round_mode="rint")
+                    T.vcmp(bits, normal_min, tiny, "lt")
+                    T.vcmp(bits, zero_bits, nonnegative, "ge")
+                    T.vand(tiny, nonnegative, tiny)
+                    T.vselect(tiny, repaired, bits, bits)
+                    T.copy(bits[:count], ProbabilityBits[row, start : start + count])
 
     return compile_kernel(main)
 

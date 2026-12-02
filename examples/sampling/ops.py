@@ -110,7 +110,11 @@ class TopPMaskFwdOp:
         _npu(logits)
         if batch == 0:
             return torch.empty_like(logits)
-        from .masks import build_probabilities, build_top_p_write
+        from .masks import (
+            build_probabilities,
+            build_repair_subnormal_probabilities,
+            build_top_p_write,
+        )
         from .radix_reduce import CUTOFF_LANES, build_cutoff
 
         x, p = _aligned(logits), _aligned(p)
@@ -120,6 +124,7 @@ class TopPMaskFwdOp:
         out = torch.empty_like(x)
         build_probabilities(batch, vocab, _dtype(x))(x, maximum, probabilities)
         bits = probabilities.view(torch.int32)
+        build_repair_subnormal_probabilities(batch, vocab, _dtype(x))(x, maximum, bits)
         build_cutoff(batch, vocab, "int32", 31, True)(bits, probabilities, p, cutoff)
         build_top_p_write(batch, vocab, _dtype(x))(
             _raw(x), bits, p, maximum, cutoff, _raw(out)

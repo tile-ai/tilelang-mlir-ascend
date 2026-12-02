@@ -885,6 +885,39 @@ def test_top_p_mask(dtype):
     compare_outputs(out, ref, workload.verification(logits, p))
 
 
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32])
+def test_top_p_preserves_subnormal_probability_support(dtype):
+    if not npu_available():
+        pytest.skip("requires Ascend NPU")
+    from .masks import build_probabilities, build_repair_subnormal_probabilities
+    from .ops import _maximum
+
+    vocab = 513
+    logits = torch.zeros(2, vocab, dtype=dtype, device=run_device())
+    logits[:, :7] = torch.tensor(
+        [0.0, -80.0, -90.0, -100.0, -104.0, -200.0, -_INF],
+        dtype=dtype,
+        device=logits.device,
+    )
+    logits[1, 7] = 4.0
+    maximum = _maximum(logits)
+    probabilities = torch.empty_like(logits, dtype=torch.float32)
+    dtype_name = str(dtype).removeprefix("torch.")
+    build_probabilities(2, vocab, dtype_name)(logits, maximum, probabilities)
+    bits = probabilities.view(torch.int32)
+    before = bits.cpu().clone()
+    build_repair_subnormal_probabilities(2, vocab, dtype_name)(logits, maximum, bits)
+    actual_bits = bits.cpu()
+    expected_bits = logits.float().softmax(-1).view(torch.int32).cpu()
+    assert ((expected_bits > 0) & (expected_bits < 8388608)).any()
+    assert torch.equal(actual_bits > 0, expected_bits > 0)
+    normal = before >= 8388608
+    assert torch.equal(actual_bits[normal], before[normal])
+
+    out = _run(TopPMaskFwdOp(), logits, torch.ones(2, device=logits.device))
+    assert torch.equal((out != -_INF).cpu(), expected_bits > 0)
+
+
 def test_top_p_mask_rows_at_the_contract_endpoints():
     """``p = 0`` masks a row whole, ``p = 1`` keeps every token the softmax gives mass to,
     and a row with no finite maximum passes through, at each shape the kernel plans for.

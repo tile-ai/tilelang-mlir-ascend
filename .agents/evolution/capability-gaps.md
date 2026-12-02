@@ -44,6 +44,34 @@ open ──(≥2 独立任务识别)──> recurring ──(提案产出)──
 
 ## Open
 
+### CG-2026-0025
+
+```yaml
+gap_id: CG-2026-0025
+layer: runtime / vector math (exact exp or division stage not isolated)
+capability: Preserve positive FP32 subnormal softmax probabilities through vector arithmetic.
+blocked_algo: Top-P at p=1 removes a token whose reference probability is positive but subnormal.
+evidence:
+  - CI run 46826829580 job 143276638301 passes 28 sampling tests, then fails the p=1 endpoint at V=32000.
+  - The reference probability for logit -90 is about 1.54e-44, but the generated mask removes it; ordinary probabilities and the earlier FP32 regressions pass.
+  - docs/Tilelang.language/数学操作/T.vexp.md specifies FP32 exp without a subnormal guarantee. Flush-to-zero attribution is an inference from the failing support set; the trace does not distinguish exp from normalization.
+  - A lowered-TIR numerical model with subnormal exp/division/multiplication outputs flushed to zero exposes the same missing support; the compensation restores it without modifying normal probability bit patterns.
+workaround: >-
+  Preserve the row sum in the existing aligned maximum scratch slot. A separate
+  NPUIR kernel computes exp(delta/2), scales by 2**63, squares and divides by the
+  row sum, then rounds probability*2**149 into integer FP32 subnormal bit patterns.
+  Integer stores avoid floating-point flushing. Replace only zero/subnormal
+  entries; normal probabilities and NaN entries retain their original bits.
+  Cost: one extra kernel launch, bounded UB, one logit read and two int32 accesses
+  per token; no additional full-row GM allocation. Device validation pending.
+occurrences: 1
+tasks: [examples-migration-ci-20261202]
+toolchain_stamp: tilelang 5a5b0f1; CANN 8.5.0 A3 CI; no local NPU
+status: open
+created_by: examples-migration-ci-20261202
+last_seen: examples-migration-ci-20261202
+```
+
 ### CG-2026-0024
 
 ```yaml

@@ -179,26 +179,29 @@ def build_top_p_write(batch, vocab, dtype):
                     T.vbrc(T.cast(0, "int32"), keys)
                     T.copy(Raw[row, start : start + count], raw[:count])
                     T.copy(ProbabilityBits[row, start : start + count], keys[:count])
-                    T.vbrc(T.cast(Cutoff[row, 0], "int32"), threshold)
+                    # Select the scalar threshold first; produce the vector
+                    # output once instead of overwriting it inside an if.
+                    positive_cutoff = T.Select(
+                        P[row] == 1.0, T.int32(1), T.cast(Cutoff[row, 0], "int32")
+                    )
+                    selected_cutoff = T.Select(
+                        P[row] == 0.0, T.int32(2147483647), positive_cutoff
+                    )
+                    T.vbrc(selected_cutoff, threshold)
                     T.vcmp(keys, threshold, keep, "ge")
                     T.vselect(keep, raw, removed, out)
-                    # The endpoint contract excludes underflowed zero probabilities.
-                    with T.If(P[row] == 1.0), T.Then():
-                        T.vbrc(T.cast(0, "int32"), threshold)
-                        T.vcmp(keys, threshold, keep, "gt")
-                        T.vselect(keep, raw, removed, out)
-                    with T.If(P[row] == 0.0), T.Then():
-                        T.copy(removed, out)
-                    # NaN softmax rows compare false to every p and pass through.
-                    with (
-                        T.If(
-                            (Maximum[row, 0] != Maximum[row, 0])
-                            or (Maximum[row, 0] == T.infinity("float32"))
-                            or (Maximum[row, 0] == -T.infinity("float32"))
-                        ),
-                        T.Then(),
+                    # Ordered comparisons are both true only for finite maxima.
+                    # Store in each branch so no conditional vector result has
+                    # to survive codegen's branch-output collection.
+                    with T.If(
+                        T.And(
+                            Maximum[row, 0] > -T.infinity("float32"),
+                            Maximum[row, 0] < T.infinity("float32"),
+                        )
                     ):
-                        T.copy(raw, out)
-                    T.copy(out[:count], Out[row, start : start + count])
+                        with T.Then():
+                            T.copy(out[:count], Out[row, start : start + count])
+                        with T.Else():
+                            T.copy(raw[:count], Out[row, start : start + count])
 
     return compile_kernel(main)

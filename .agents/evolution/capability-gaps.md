@@ -44,6 +44,32 @@ open ──(≥2 独立任务识别)──> recurring ──(提案产出)──
 
 ## Open
 
+### CG-2026-0026
+
+```yaml
+gap_id: CG-2026-0026
+layer: codegen (Developer branch-output collection)
+capability: Preserve a vector result assigned only by vselect inside a conditional branch.
+blocked_algo: Top-P p=1 computes positive-probability support but writes the earlier radix-cutoff mask.
+evidence:
+  - CI run 46837786112 job 143313219938 passes 77 examples; sampling fails its FP16 subnormal-support regression after the direct probability-bit checks pass.
+  - src/target/codegen_npuir_dev.cc LoopCarriedVarCollector::VisitExpr_ handles cmp and arithmetic but omits tl.npuir_select. VisitStmt_(IfThenElseNode) yields only the collected buffers.
+  - Compiler-only reproduction of dd291f9 emits a new hivm.hir.vsel in the p=1 branch but omits that result from scf.yield; the final store uses the pre-branch vsel result instead.
+  - docs/Tilelang.language/条件操作/T.vselect.md specifies Out as the selected output and lists no conditional-region restriction; this limitation is undocumented.
+  - The replacement emits two scalar arith.select operations, one vector vsel, and stores that result inside the finite-maximum branch. The nonfinite branch stores raw input directly; all six FP16/BF16/FP32 compiler probes preserve this dataflow.
+workaround: >-
+  Select the scalar cutoff with T.Select (one for p=1 and INT32_MAX for p=0),
+  then generate the vector mask once. Store within each finite/nonfinite branch
+  so the output need not be carried out of a conditional region. No extra launch,
+  GM scratch or vector buffer; fewer vector selections. Device validation pending.
+occurrences: 1
+tasks: [examples-migration-ci-20261202]
+toolchain_stamp: tilelang dd291f9; CANN 8.5.0 A3 CI; local compiler-only x64 wheel, no NPU
+status: open
+created_by: examples-migration-ci-20261202
+last_seen: examples-migration-ci-20261202
+```
+
 ### CG-2026-0025
 
 ```yaml
@@ -56,6 +82,7 @@ evidence:
   - The reference probability for logit -90 is about 1.54e-44, but the generated mask removes it; ordinary probabilities and the earlier FP32 regressions pass.
   - docs/Tilelang.language/数学操作/T.vexp.md specifies FP32 exp without a subnormal guarantee. Flush-to-zero attribution is an inference from the failing support set; the trace does not distinguish exp from normalization.
   - A lowered-TIR numerical model with subnormal exp/division/multiplication outputs flushed to zero exposes the same missing support; the compensation restores it without modifying normal probability bit patterns.
+  - Run 46837786112 job 143313219938 passes the FP16 V=513 direct probability-bit support and unchanged-normal-bit assertions after compensation, but the final mask still fails due to CG-2026-0026. Earlier mask-only evidence therefore does not independently prove arithmetic flushing; that attribution remains a hypothesis.
 workaround: >-
   Preserve the row sum in the existing aligned maximum scratch slot. A separate
   NPUIR kernel computes exp(delta/2), scales by 2**63, squares and divides by the
@@ -63,7 +90,8 @@ workaround: >-
   Integer stores avoid floating-point flushing. Replace only zero/subnormal
   entries; normal probabilities and NaN entries retain their original bits.
   Cost: one extra kernel launch, bounded UB, one logit read and two int32 accesses
-  per token; no additional full-row GM allocation. Device validation pending.
+  per token; no additional full-row GM allocation. Direct FP16 V=513 support and
+  normal-bit preservation pass on device; other dtype/shape validation is pending.
 occurrences: 1
 tasks: [examples-migration-ci-20261202]
 toolchain_stamp: tilelang 5a5b0f1; CANN 8.5.0 A3 CI; no local NPU

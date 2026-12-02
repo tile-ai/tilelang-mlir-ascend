@@ -886,6 +886,43 @@ def test_top_p_mask(dtype):
 
 
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32])
+def test_top_p_writer_endpoints_and_nonfinite_rows(dtype):
+    """Exercise writeback independently of softmax and radix cutoff generation."""
+    if not npu_available():
+        pytest.skip("requires Ascend NPU")
+    from .masks import build_top_p_write
+    from .min_p import MAXIMUM_LANES
+    from .radix_reduce import CUTOFF_LANES
+
+    batch, vocab = 6, 513
+    storage = torch.int32 if dtype == torch.float32 else torch.int16
+    logits = torch.arange(vocab).remainder(17).float().repeat(batch, 1).to(dtype)
+    logits[:, :3] = torch.tensor([-0.0, -80.0, -90.0], dtype=dtype)
+    logits[3, 3], logits[4, 4], logits[5, :] = float("nan"), _INF, -_INF
+    keys = torch.tensor([0, 1, 1153, 21090629, 989938472], dtype=torch.int32)
+    bits = keys.repeat((vocab + 4) // 5)[:vocab].repeat(batch, 1)
+    p = torch.tensor([0.0, 1.0, 0.5, 0.0, 1.0, 0.5])
+    maximum = torch.zeros(batch, MAXIMUM_LANES)
+    maximum[:, 0] = torch.tensor([16.0, 16.0, 16.0, float("nan"), _INF, -_INF])
+    device = run_device()
+    inputs = [x.to(device) for x in (logits.view(storage), bits, p, maximum)]
+    kernel = build_top_p_write(batch, vocab, str(dtype).removeprefix("torch."))
+    for cutoff_value in (1, 989938472):
+        # Endpoints must ignore this deliberately unrelated radix cutoff.
+        cutoff = torch.full(
+            (batch, CUTOFF_LANES), cutoff_value, dtype=torch.int64, device=device
+        )
+        out = torch.full_like(inputs[0], 12345)
+        kernel(*inputs, cutoff, out)
+        expected = logits.clone()
+        expected[0] = -_INF
+        expected[1, bits[1] == 0] = -_INF
+        expected[2, bits[2] < cutoff_value] = -_INF
+        # Integer equality also checks retained NaN payloads and negative zero.
+        assert torch.equal(out.cpu(), expected.view(storage))
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32])
 def test_top_p_preserves_subnormal_probability_support(dtype):
     if not npu_available():
         pytest.skip("requires Ascend NPU")

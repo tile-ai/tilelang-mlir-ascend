@@ -45,7 +45,11 @@ def build_maximum(batch, vocab, dtype):
                         count = T.min(TILE, vocab - start)
                         T.vbrc(T.cast(-T.infinity("float32"), dtype), raw)
                         T.copy(X[row, start : start + count], raw[:count])
-                        T.vcast(raw, values, round_mode="rint")
+                        # FP32-to-FP32 vcast(rint) rounds to integral values.
+                        if dtype == "float32":
+                            T.copy(raw, values)
+                        else:
+                            T.vcast(raw, values, round_mode="rint")
                         # A short DMA load can zero its alignment padding. Mask
                         # after loading so those lanes cannot raise a negative max.
                         T.vbrc(T.cast(count, "float32"), flags)
@@ -107,7 +111,10 @@ def build_min_p_write(batch, vocab, dtype):
                     T.vbrc(T.cast(0, storage), raw)
                     T.copy(X[row, start : start + count], x[:count])
                     T.copy(Raw[row, start : start + count], raw[:count])
-                    T.vcast(x, values, round_mode="rint")
+                    if dtype == "float32":
+                        T.copy(x, values)
+                    else:
+                        T.vcast(x, values, round_mode="rint")
                     T.copy(P[row : row + 1], parameter)
                     T.vbrc(parameter, threshold)
                     T.vln(threshold, threshold)

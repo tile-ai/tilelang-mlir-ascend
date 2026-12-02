@@ -56,7 +56,9 @@ evidence:
   - The FP16 B=33 V=513 maximum regression matches rows 0 through 31, including NaN and positive infinity; row 32 is all negative infinity but returns zero.
   - Its last tile copies one element into a prefilled 512-element UB buffer and reduces the entire buffer. Alignment padding being zeroed by the load is a hypothesis; the log does not include per-tile values or backend IR.
   - docs/Tilelang.language/内存操作/T.copy.md permits partial slices, and docs/Tilelang.language/规约操作/T.reduce.md defines reduction over the input extent; neither documents preservation of DMA padding outside a load slice.
-workaround: Explicitly select negative infinity for lanes at or beyond count after load/cast and before NaN detection and max reduction. Reuse the flags/mask buffers; add one 512-element float32 index buffer (2048 bytes). Device validation pending.
+  - Run 46803073614 job 143196314528 passes FP16 and BF16 B=33 V=513 maximum regressions after explicit masking. FP32 then fails because same-type vcast rint rounds fractional inputs; that API misuse is separate from tail padding.
+  - A local lowered-TIR model that zeros load alignment padding also changes the V=513 softmax denominator; masking post-exp padding to zero restores the independent reference. This model is not a device reproduction.
+workaround: Explicitly select negative infinity for lanes at or beyond count before max reduction; also select zero for post-exp padding before the softmax sum. Each kernel adds one 512-element float32 index buffer (2048 bytes); softmax also adds a 512-element boolean mask. FP16/BF16 maximum checks pass on device; softmax device validation is pending.
 occurrences: 1
 tasks: [examples-migration-ci-20261202]
 toolchain_stamp: tilelang a79c2b1; CANN 8.5.0 A3 CI; no local NPU

@@ -801,6 +801,33 @@ def test_row_maximum_rows_are_independent(dtype, batch, vocab):
         logits = logits.roll(1, dims=0).contiguous()
 
 
+@pytest.mark.parametrize("vocab", [512, 513])
+def test_float32_fractional_mask_stages(vocab):
+    if not npu_available():
+        pytest.skip("requires Ascend NPU")
+    from .masks import build_probabilities
+    from .min_p import MAXIMUM_LANES
+
+    device = run_device()
+    pattern = torch.tensor([-1.75, -0.5, 0.25, 1.5, 2.75], device=device)
+    row = pattern.repeat((vocab + 4) // 5)[:vocab]
+    logits = torch.stack([row, row - 3.0]).contiguous()
+    _check_row_maximum(logits)
+
+    p = torch.tensor([0.3, 0.75], device=device)
+    actual = _run(MinPMaskFwdOp(), logits, p)
+    compare_outputs(actual, min_p_mask(logits, p), min_p_mask_verification(logits, p))
+
+    # Isolate softmax from the row-maximum producer and the final Top-P mask.
+    maximum = torch.full((2, MAXIMUM_LANES), -_INF, device=device)
+    maximum[:, 0] = logits.amax(-1)
+    probabilities = torch.full_like(logits, -12345.0)
+    build_probabilities(2, vocab, "float32")(logits, maximum, probabilities)
+    torch.testing.assert_close(probabilities, logits.softmax(-1), rtol=3e-5, atol=1e-7)
+    actual = _run(TopPMaskFwdOp(), logits, p)
+    compare_outputs(actual, top_p_mask(logits, p), top_p_mask_verification(logits, p))
+
+
 @pytest.mark.parametrize("dtype", _DTYPES)
 def test_min_p_mask(dtype):
     # Allow threshold-rounding differences only for tokens this close to the cutoff.

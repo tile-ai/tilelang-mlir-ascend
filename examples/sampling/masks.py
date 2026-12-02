@@ -24,9 +24,12 @@ def build_probabilities(batch, vocab, dtype):
             values = T.alloc_ub((TILE,), "float32")
             largest = T.alloc_ub((TILE,), "float32")
             denominator = T.alloc_ub((TILE,), "float32")
+            lanes = T.alloc_ub((TILE,), "float32")
+            valid = T.alloc_ub((TILE,), "bool")
             reduced = T.alloc_ub((1,), "float32")
             mass = T.alloc_ub((1,), "float32")
             maximum = T.alloc_ub((1,), "float32")
+            T.arange(lanes, [1], 0)
             for work in T.serial((batch + blocks - 1) // blocks):
                 row = work * blocks + pid
                 with T.If(row < batch), T.Then():
@@ -38,9 +41,17 @@ def build_probabilities(batch, vocab, dtype):
                         count = T.min(TILE, vocab - start)
                         T.vbrc(T.cast(-T.infinity("float32"), dtype), raw)
                         T.copy(X[row, start : start + count], raw[:count])
-                        T.vcast(raw, values, round_mode="rint")
+                        if dtype == "float32":
+                            T.copy(raw, values)
+                        else:
+                            T.vcast(raw, values, round_mode="rint")
                         T.vsub(values, largest, values)
                         T.vexp(values, values)
+                        # Exclude load padding from the softmax denominator.
+                        T.vbrc(T.cast(count, "float32"), denominator)
+                        T.vcmp(lanes, denominator, valid, "lt")
+                        T.vbrc(T.float32(0.0), denominator)
+                        T.vselect(valid, values, denominator, values)
                         T.reduce(
                             values, reduced, dims=[0], reduce_mode="sum", clear=True
                         )

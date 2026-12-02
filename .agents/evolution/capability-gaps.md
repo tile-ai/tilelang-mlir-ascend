@@ -44,6 +44,27 @@ open ──(≥2 独立任务识别)──> recurring ──(提案产出)──
 
 ## Open
 
+### CG-2026-0024
+
+```yaml
+gap_id: CG-2026-0024
+layer: BishengIR / runtime (tail-load padding suspected, not isolated)
+capability: Preserve negative-infinity padding across partial GM-to-UB loads before max reduction.
+blocked_algo: Sampling row maximum of an all-negative-infinity row becomes zero.
+evidence:
+  - CI run 46794476595 job 143167503221 has 77 passing examples; only sampling fails.
+  - The FP16 B=33 V=513 maximum regression matches rows 0 through 31, including NaN and positive infinity; row 32 is all negative infinity but returns zero.
+  - Its last tile copies one element into a prefilled 512-element UB buffer and reduces the entire buffer. Alignment padding being zeroed by the load is a hypothesis; the log does not include per-tile values or backend IR.
+  - docs/Tilelang.language/内存操作/T.copy.md permits partial slices, and docs/Tilelang.language/规约操作/T.reduce.md defines reduction over the input extent; neither documents preservation of DMA padding outside a load slice.
+workaround: Explicitly select negative infinity for lanes at or beyond count after load/cast and before NaN detection and max reduction. Reuse the flags/mask buffers; add one 512-element float32 index buffer (2048 bytes). Device validation pending.
+occurrences: 1
+tasks: [examples-migration-ci-20261202]
+toolchain_stamp: tilelang a79c2b1; CANN 8.5.0 A3 CI; no local NPU
+status: open
+created_by: examples-migration-ci-20261202
+last_seen: examples-migration-ci-20261202
+```
+
 ### CG-2026-0023
 
 ```yaml
@@ -59,6 +80,7 @@ evidence:
   - docs/Tilelang.language/内存操作/T.copy.md supports explicit UB-to-GM int64 slices; the exact failure mechanism is not documented or proven by the available trace.
   - CI run 46785152103 job 143136163062 passes the repeated cutoff and special-row Top-K regressions with aligned output slots, plus grouped GEMM.
   - The same run fails BF16 Min-P with large mask differences; its shared row-maximum producer still uses adjacent scalar float32 GM stores. Applying the same staging workaround there is a hypothesis pending device validation, not a confirmed diagnosis.
+  - Run 46794476595 matches the first 32 maximum rows but returns zero for an all-negative-infinity tail row (CG-2026-0024). Aligned writeback alone is therefore insufficient; the BF16 Min-P case is not reached because pytest stops at that regression.
 workaround: >-
   Materialize every cutoff via T.copy from a four-element UB buffer into a separate
   32-byte row slot. Consumers read lane zero. Cost is 24 additional scratch bytes

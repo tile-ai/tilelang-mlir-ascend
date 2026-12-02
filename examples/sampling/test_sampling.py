@@ -783,6 +783,9 @@ def _check_row_maximum(logits):
         (torch.bfloat16, 33, 513),
         (torch.float32, 33, 513),
         (torch.bfloat16, 4, 32000),
+        (torch.float16, 33, 512),
+        (torch.bfloat16, 33, 512),
+        (torch.float32, 33, 512),
     ],
 )
 def test_row_maximum_rows_are_independent(dtype, batch, vocab):
@@ -790,6 +793,9 @@ def test_row_maximum_rows_are_independent(dtype, batch, vocab):
         pytest.skip("requires Ascend NPU")
     logits = _special_rows(vocab, dtype).repeat((batch + 5) // 6, 1)[:batch]
     logits[-1] = -_INF
+    logits[-2] = -1.5
+    logits[-3] = -2.0
+    logits[-3, -1] = -0.5  # The maximum can be in the final partial tile.
     for _ in range(3):
         _check_row_maximum(logits)
         logits = logits.roll(1, dims=0).contiguous()

@@ -26,6 +26,7 @@ def build_maximum(batch, vocab, dtype):
             zeros = T.alloc_ub((TILE,), "float32")
             ones = T.alloc_ub((TILE,), "float32")
             flags = T.alloc_ub((TILE,), "float32")
+            lanes = T.alloc_ub((TILE,), "float32")
             nan = T.alloc_ub((TILE,), "bool")
             reduced = T.alloc_ub((1,), "float32")
             maximum = T.alloc_ub((MAXIMUM_LANES,), "float32")
@@ -33,6 +34,7 @@ def build_maximum(batch, vocab, dtype):
             T.vbrc(-T.infinity("float32"), ninf)
             T.vbrc(T.float32(0.0), zeros)
             T.vbrc(T.float32(1.0), ones)
+            T.arange(lanes, [1], 0)
             for work in T.serial((batch + blocks - 1) // blocks):
                 row = work * blocks + pid
                 with T.If(row < batch), T.Then():
@@ -44,6 +46,11 @@ def build_maximum(batch, vocab, dtype):
                         T.vbrc(T.cast(-T.infinity("float32"), dtype), raw)
                         T.copy(X[row, start : start + count], raw[:count])
                         T.vcast(raw, values, round_mode="rint")
+                        # A short DMA load can zero its alignment padding. Mask
+                        # after loading so those lanes cannot raise a negative max.
+                        T.vbrc(T.cast(count, "float32"), flags)
+                        T.vcmp(lanes, flags, nan, "lt")
+                        T.vselect(nan, values, ninf, values)
                         T.vcmp(values, values, nan, "ne")
                         T.vselect(nan, ones, zeros, flags)
                         T.reduce(

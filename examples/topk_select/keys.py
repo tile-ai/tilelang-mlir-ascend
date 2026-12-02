@@ -16,7 +16,7 @@ def storage_info(dtype):
     return "int32", 2147483648, 2139095040, -8388608
 
 
-def compile_kernel(main):
+def compile_kernel(main, *, auto_multi_buffer=True):
     if os.environ.get("TILELANG_ASCEND_MODE") != "Developer":
         raise RuntimeError(
             "set TILELANG_ASCEND_MODE=Developer before importing TileLang"
@@ -25,7 +25,7 @@ def compile_kernel(main):
         main,
         target="npuir",
         pass_configs={
-            tilelang.PassConfigKey.NPUIR_ENABLE_AUTO_MULTI_BUFFER: True,
+            tilelang.PassConfigKey.NPUIR_ENABLE_AUTO_MULTI_BUFFER: auto_multi_buffer,
             tilelang.PassConfigKey.NPUIR_DISABLE_HIVM_AUTO_INJECT_SYNC: False,
         },
     )

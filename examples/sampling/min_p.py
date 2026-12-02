@@ -6,6 +6,8 @@ import tilelang.language as T
 
 from .radix_reduce import TILE, compile_kernel, storage_info
 
+MAXIMUM_LANES = 8  # One 32-byte float32 output slot per row/core.
+
 
 @lru_cache(maxsize=128)
 def build_maximum(batch, vocab, dtype):
@@ -14,7 +16,8 @@ def build_maximum(batch, vocab, dtype):
 
     @T.prim_func
     def main(
-        X: T.Tensor((batch, vocab), dtype), Maximum: T.Tensor((batch,), "float32")
+        X: T.Tensor((batch, vocab), dtype),
+        Maximum: T.Tensor((batch, MAXIMUM_LANES), "float32"),
     ):
         with T.Kernel(blocks, is_npu=True) as (pid, _):
             raw = T.alloc_ub((TILE,), dtype)
@@ -25,7 +28,7 @@ def build_maximum(batch, vocab, dtype):
             flags = T.alloc_ub((TILE,), "float32")
             nan = T.alloc_ub((TILE,), "bool")
             reduced = T.alloc_ub((1,), "float32")
-            maximum = T.alloc_ub((1,), "float32")
+            maximum = T.alloc_ub((MAXIMUM_LANES,), "float32")
             has_nan = T.alloc_ub((1,), "int32")
             T.vbrc(-T.infinity("float32"), ninf)
             T.vbrc(T.float32(0.0), zeros)
@@ -33,7 +36,7 @@ def build_maximum(batch, vocab, dtype):
             for work in T.serial((batch + blocks - 1) // blocks):
                 row = work * blocks + pid
                 with T.If(row < batch), T.Then():
-                    maximum[0] = -T.infinity("float32")
+                    T.vbrc(-T.infinity("float32"), maximum)
                     has_nan[0] = 0
                     for chunk in T.serial(chunks):
                         start = chunk * TILE
@@ -53,9 +56,10 @@ def build_maximum(batch, vocab, dtype):
                             values, reduced, dims=[0], reduce_mode="max", clear=True
                         )
                         maximum[0] = T.max(maximum[0], reduced[0])
-                    Maximum[row] = maximum[0]
                     with T.If(has_nan[0] != 0), T.Then():
-                        Maximum[row] = T.float32(float("nan"))
+                        maximum[0] = T.float32(float("nan"))
+                    # Each core writes a complete slot, as in build_cutoff.
+                    T.copy(maximum, Maximum[row, :])
 
     return compile_kernel(main)
 
@@ -72,7 +76,7 @@ def build_min_p_write(batch, vocab, dtype):
         X: T.Tensor((batch, vocab), dtype),
         Raw: T.Tensor((batch, vocab), storage),
         P: T.Tensor((batch,), "float32"),
-        Maximum: T.Tensor((batch,), "float32"),
+        Maximum: T.Tensor((batch, MAXIMUM_LANES), "float32"),
         Out: T.Tensor((batch, vocab), storage),
     ):
         with T.Kernel(blocks, is_npu=True) as (pid, _):
@@ -100,7 +104,7 @@ def build_min_p_write(batch, vocab, dtype):
                     T.copy(P[row : row + 1], parameter)
                     T.vbrc(parameter, threshold)
                     T.vln(threshold, threshold)
-                    T.copy(Maximum[row : row + 1], parameter)
+                    T.copy(Maximum[row, :1], parameter)
                     T.vbrc(parameter, largest)
                     T.vadd(largest, threshold, threshold)
                     T.vcmp(values, threshold, mask, "lt")

@@ -57,17 +57,22 @@ evidence:
   - Expected cutoffs are [49276,32768,65408,65535,49088,16383]; rows 1,2,3,5 match.
   - The original lowered MLIR ends in a scalar memref.store into adjacent int64 output elements.
   - docs/Tilelang.language/内存操作/T.copy.md supports explicit UB-to-GM int64 slices; the exact failure mechanism is not documented or proven by the available trace.
+  - CI run 46785152103 job 143136163062 passes the repeated cutoff and special-row Top-K regressions with aligned output slots, plus grouped GEMM.
+  - The same run fails BF16 Min-P with large mask differences; its shared row-maximum producer still uses adjacent scalar float32 GM stores. Applying the same staging workaround there is a hypothesis pending device validation, not a confirmed diagnosis.
 workaround: >-
   Materialize every cutoff via T.copy from a four-element UB buffer into a separate
   32-byte row slot. Consumers read lane zero. Cost is 24 additional scratch bytes
-  per row; device validation of this workaround is pending. Add repeated six-row
-  and 33-row cutoff regressions with poisoned output slots.
+  per row; cutoff regressions now pass on device. Apply the same layout to row
+  maxima using eight float32 lanes (28 additional scratch bytes per row), and
+  update both Min-P and Top-P consumers. Add repeated maximum checks, including
+  NaN/infinity propagation, a 33-row loop tail and the failing BF16 manifest shape;
+  maximum validation is pending. The original six/33-row cutoff checks remain.
 occurrences: 1
 tasks: [examples-migration-ci-20261201]
 toolchain_stamp: tilelang 8c922e4; CANN 8.5.0 A3 CI; no local NPU
 status: open
 created_by: examples-migration-ci-20261201
-last_seen: examples-migration-ci-20261201
+last_seen: examples-migration-ci-20261202
 ```
 
 ### CG-2026-0021

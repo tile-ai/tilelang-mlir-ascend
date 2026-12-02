@@ -56,9 +56,9 @@ def _empty(x, shape, dtype):
 
 
 def _maximum(x):
-    from .min_p import build_maximum
+    from .min_p import MAXIMUM_LANES, build_maximum
 
-    maximum = _empty(x, (x.shape[0],), torch.float32)
+    maximum = _empty(x, (x.shape[0], MAXIMUM_LANES), torch.float32)
     build_maximum(*x.shape, _dtype(x))(x, maximum)
     return maximum
 

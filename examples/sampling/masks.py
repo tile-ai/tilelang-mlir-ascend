@@ -4,6 +4,7 @@ from functools import lru_cache
 
 import tilelang.language as T
 
+from .min_p import MAXIMUM_LANES
 from .radix_reduce import CUTOFF_LANES, TILE, compile_kernel, storage_info
 
 
@@ -15,7 +16,7 @@ def build_probabilities(batch, vocab, dtype):
     @T.prim_func
     def main(
         X: T.Tensor((batch, vocab), dtype),
-        Maximum: T.Tensor((batch,), "float32"),
+        Maximum: T.Tensor((batch, MAXIMUM_LANES), "float32"),
         Probabilities: T.Tensor((batch, vocab), "float32"),
     ):
         with T.Kernel(blocks, is_npu=True) as (pid, _):
@@ -30,7 +31,7 @@ def build_probabilities(batch, vocab, dtype):
                 row = work * blocks + pid
                 with T.If(row < batch), T.Then():
                     mass[0] = T.float32(0)
-                    T.copy(Maximum[row : row + 1], maximum)
+                    T.copy(Maximum[row, :1], maximum)
                     T.vbrc(maximum, largest)
                     for chunk in T.serial(chunks):
                         start = chunk * TILE
@@ -75,7 +76,7 @@ def build_top_p_write(batch, vocab, dtype):
         Raw: T.Tensor((batch, vocab), storage),
         ProbabilityBits: T.Tensor((batch, vocab), "int32"),
         P: T.Tensor((batch,), "float32"),
-        Maximum: T.Tensor((batch,), "float32"),
+        Maximum: T.Tensor((batch, MAXIMUM_LANES), "float32"),
         Cutoff: T.Tensor((batch, CUTOFF_LANES), "int64"),
         Out: T.Tensor((batch, vocab), storage),
     ):
@@ -110,9 +111,9 @@ def build_top_p_write(batch, vocab, dtype):
                     # NaN softmax rows compare false to every p and pass through.
                     with (
                         T.If(
-                            (Maximum[row] != Maximum[row])
-                            or (Maximum[row] == T.infinity("float32"))
-                            or (Maximum[row] == -T.infinity("float32"))
+                            (Maximum[row, 0] != Maximum[row, 0])
+                            or (Maximum[row, 0] == T.infinity("float32"))
+                            or (Maximum[row, 0] == -T.infinity("float32"))
                         ),
                         T.Then(),
                     ):

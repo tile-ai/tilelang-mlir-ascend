@@ -751,6 +751,50 @@ def test_top_k_mask_cuts_a_row_its_samples_misplace():
     compare_outputs(out, top_k_mask(logits, k), top_k_mask_verification(logits))
 
 
+def _check_row_maximum(logits):
+    from .min_p import MAXIMUM_LANES, build_maximum
+
+    batch, vocab = logits.shape
+    maximum = torch.full(
+        (batch, MAXIMUM_LANES), 12345.0, device=logits.device, dtype=torch.float32
+    )
+    build_maximum(batch, vocab, str(logits.dtype).removeprefix("torch."))(
+        logits, maximum
+    )
+    actual = maximum.cpu()
+    expected = logits.cpu().float().amax(-1)
+    torch.testing.assert_close(
+        actual[:, 0],
+        expected,
+        rtol=0,
+        atol=0,
+        equal_nan=True,
+        msg=lambda detail: (
+            f"Row maximum mismatch\nactual={actual[:, 0]}\nexpected={expected}\n{detail}"
+        ),
+    )
+    assert torch.isneginf(actual[:, 1:]).all(), "Maximum slot was not fully written"
+
+
+@pytest.mark.parametrize(
+    "dtype,batch,vocab",
+    [
+        (torch.float16, 33, 513),
+        (torch.bfloat16, 33, 513),
+        (torch.float32, 33, 513),
+        (torch.bfloat16, 4, 32000),
+    ],
+)
+def test_row_maximum_rows_are_independent(dtype, batch, vocab):
+    if not npu_available():
+        pytest.skip("requires Ascend NPU")
+    logits = _special_rows(vocab, dtype).repeat((batch + 5) // 6, 1)[:batch]
+    logits[-1] = -_INF
+    for _ in range(3):
+        _check_row_maximum(logits)
+        logits = logits.roll(1, dims=0).contiguous()
+
+
 @pytest.mark.parametrize("dtype", _DTYPES)
 def test_min_p_mask(dtype):
     # Allow threshold-rounding differences only for tokens this close to the cutoff.
@@ -760,6 +804,8 @@ def test_min_p_mask(dtype):
         manifest_call("MinPMaskFwdOp", {"T": dtype}, B=4, V=vocab)
     )
     logits, min_p = workload.gen_inputs()
+    if npu_available():
+        _check_row_maximum(logits)
     ref = workload.ref_program(logits, min_p)
     _assert_top_set(ref, logits)
     probs = logits.float().softmax(-1)

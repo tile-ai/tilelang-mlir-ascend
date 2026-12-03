@@ -110,8 +110,8 @@ LogicalResult SortOp::verify() {
     return emitOpError("sort_axis must be the tail axis (rank - 1) or -1; "
                        "only tail-axis sorting is currently supported")
            << ", got " << axis << " for rank " << rank;
-      return success();
-   }
+  return success();
+}
 
 LogicalResult CastOp::verify() {
   auto src = llvm::cast<MemRefType>(getSrc().getType());
@@ -140,7 +140,8 @@ LogicalResult ShrOp::verify() {
   // element-type restriction needs checking here.
   Type elemTy = lhs.getElementType();
   unsigned width = elemTy.isInteger() ? elemTy.getIntOrFloatBitWidth() : 0;
-  if (!elemTy.isSignlessInteger() || (width != 16 && width != 32 && width != 64))
+  if (!elemTy.isSignlessInteger() ||
+      (width != 16 && width != 32 && width != 64))
     return emitOpError("operand element type must be i16, i32, or i64, "
                        "matching HIVM vshr's integer-only constraint");
 
@@ -223,7 +224,7 @@ LogicalResult MaxOp::verify() {
 }
 LogicalResult MinOp::verify() {
   return verifyElementwiseBinary(getOperation(), getLhs(), getRhs(), getOut());
-} 
+}
 
 LogicalResult AbsOp::verify() {
   return verifyElementwiseUnary(getOperation(), getSrc(), getDst());

@@ -1090,6 +1090,30 @@ def test_split_row_masks_handle_rows_larger_than_ub(combined):
         compare_outputs(out, top_k_mask(logits, k), top_k_mask_verification(logits))
 
 
+@pytest.mark.parametrize("batch, draws", [(1, 1), (33, 257), (2, 601)])
+def test_philox_uniforms_match_reference_bits(batch, draws):
+    """Check Philox directly, including high words, tile tails and multiple work rounds."""
+    if not npu_available():
+        pytest.skip("requires Ascend NPU")
+    from .chain_prepare import build_uniforms
+
+    kernel = build_uniforms(batch, draws)
+    for seed_value, offset_value in (
+        (0, 0),
+        (1234, 7),
+        (0x12345678FEDCBA98, 0x7FFFFFFFFFFFFFFF),
+        (-1, -(1 << 63)),
+    ):
+        seed = torch.tensor([seed_value], dtype=torch.int64)
+        offset = torch.tensor([offset_value], dtype=torch.int64)
+        expected = philox_uniform(seed, offset, batch, draws)
+        out = torch.full((batch * draws,), -1.0, device=run_device())
+        kernel(seed.to(out.device), offset.to(out.device), out)
+        actual = out.cpu().reshape(batch, draws)
+        assert torch.equal(actual.view(torch.int32), expected.view(torch.int32))
+        assert ((actual >= 0) & (actual < 1)).all()
+
+
 def test_sampling_from_probs():
     """Unnormalized rows with every fourth weight zero, drawn in 65536 identical rows."""
     n, vocab = 65536, 64

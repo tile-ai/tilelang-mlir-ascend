@@ -1,0 +1,8 @@
+{
+  "schema": "tilelang-harness/target@1",
+  "name": "cpu",
+  "display_name": "CPU Reference Target",
+  "status": "active",
+  "adapter": "adapter.py:create_plugin",
+  "capabilities": ["runtime"]
+}

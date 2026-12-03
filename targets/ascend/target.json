@@ -1,0 +1,12 @@
+{
+  "schema": "tilelang-harness/target@1",
+  "name": "ascend",
+  "display_name": "Huawei Ascend NPU Target",
+  "status": "active",
+  "adapter": "adapter.py:create_plugin",
+  "capabilities": ["runtime", "roofline", "knowledge"],
+  "hardware_catalog": "hardware",
+  "skills_dir": "skills",
+  "knowledge_dir": "knowledge",
+  "description": "Ascend NPU measurement runtime, Ascend 950 roofline data, and target profiling/generation skills."
+}

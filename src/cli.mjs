@@ -1,10 +1,16 @@
+import { installGlobalCli } from './install-cli.mjs';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import {
   adoptLegacy,
   applyUpgrade,
+  discoverTargets,
+  detectPython,
   doctorWorkspace,
   getPackageInfo,
   installWorkspace,
+  parseTargetList,
   prepareUpgrade,
   resolveDirectory,
   runTransaction,
@@ -20,21 +26,43 @@ import {
 } from './hosts.mjs';
 import { renderBanner, runInteractiveInstallPrompt } from './prompt.mjs';
 
+async function runOffline(argv, streams) {
+  const script = fileURLToPath(new URL('../python/offline.py', import.meta.url));
+  const interpreter = detectPython();
+  if (!interpreter.supported) throw new Error('Offline analysis requires Python 3.10 or newer on PATH');
+  const [python, ...prefix] = interpreter.command.split(' ');
+  const child = spawn(python, [...prefix, script, ...argv], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
+  });
+  child.stdout.pipe(streams.stdout, { end: false });
+  child.stderr.pipe(streams.stderr, { end: false });
+  return new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', (status) => resolve(status ?? 1));
+  });
+}
+
 function formatHelp(pkg) {
-  return `${pkg.name} v${pkg.version} — Operator Harness CLI
+  return `${pkg.name} v${pkg.version} — Multi-Backend TileLang Harness CLI
 
 Usage:
   tilelang-harness                  Launch interactive installer (in TTY)
   tilelang-harness <command> [options]
 
 Commands:
-  init        Install Harness skills and instructions (global or project-local)
+  setup       Install the CLI globally and select agent skills (default in TTY)
+  init        Install TileLang Harness skills and instructions (global or local)
+  roofline    Calculate hardware utilization and performance bounds
+  kb          Search, read or distill knowledge cards
+  promote     Commit a deferred bench evaluation to best.json / group_best.json
+  targets     List discovered hardware targets (active and placeholder)
   doctor      Check installation integrity and local runtime
   upgrade     Plan or apply a managed transactional upgrade
   resume      Resume an interrupted upgrade or rollback transaction
   rollback    Roll back a completed or interrupted upgrade transaction
   adopt       Record manifest ownership for an exact legacy installation
-  uninstall   Remove managed Harness files (preserves user files & .workspace/)
+  uninstall   Remove managed Harness files (preserves user files & .tilelang-harness/)
   hosts       List supported coding agent hosts and global/local paths
 
 Common Options:
@@ -45,20 +73,25 @@ Common Options:
       --host <name>       Target host: codex | antigravity | claude-code | agent
                           Aliases: agy, claude, .agent, generic
                           (init accepts comma-separated or repeated --host)
+      --target <list>     Hardware target(s) to install (default: core skills only)
+      --with-autopilot    Also install the tilelang-autopilot skill (default: off)
   -y, --yes               Skip interactive prompts and use defaults
       --json              Output machine-readable JSON
   -h, --help              Show help
   -v, --version           Show version
 
 Examples:
-  npx github:tile-ai/tilelang-mlir-ascend#harness
-  npx github:tile-ai/tilelang-mlir-ascend#harness init --global --host codex,claude-code
-  npx github:tile-ai/tilelang-mlir-ascend#harness init --local --dir /path/to/repo --host codex
-  npx github:tile-ai/tilelang-mlir-ascend#harness doctor
-  npx github:tile-ai/tilelang-mlir-ascend#harness upgrade --plan --global --host codex
-  npx github:tile-ai/tilelang-mlir-ascend#harness upgrade --apply <PLAN_ID> --global --host codex
-  npx github:tile-ai/tilelang-mlir-ascend#harness rollback <TRANSACTION_ID> --global --host codex
-  npx github:tile-ai/tilelang-mlir-ascend#harness uninstall --global --host codex --dry-run
+  npx github:tile-ai/tilelang-harness
+  npx github:tile-ai/tilelang-harness targets
+  npx github:tile-ai/tilelang-harness setup --global --host codex,claude-code
+  npx github:tile-ai/tilelang-harness setup --local --dir /path/to/repo --target ascend
+  npx github:tile-ai/tilelang-harness setup --local --dir /path/to/repo --target ascend --with-autopilot
+  tilelang-harness init --local --dir /path/to/another/repo  (configure skills with the installed CLI)
+  tilelang-harness doctor
+  npx github:tile-ai/tilelang-harness upgrade --plan --global --host codex
+  npx github:tile-ai/tilelang-harness upgrade --apply <PLAN_ID> --global --host codex
+  npx github:tile-ai/tilelang-harness rollback <TRANSACTION_ID> --global --host codex
+  npx github:tile-ai/tilelang-harness uninstall --global --host codex --dry-run
 `;
 }
 
@@ -70,6 +103,10 @@ function parseArgs(argv) {
     global: false,
     local: false,
     hosts: [],
+    targets: [],
+    targetProvided: false,
+    withAutopilot: false,
+    withAutopilotProvided: false,
     check: false,
     plan: false,
     apply: null,
@@ -118,6 +155,21 @@ function parseArgs(argv) {
       flags.hosts.push(next());
     } else if (arg.startsWith('--host=')) {
       flags.hosts.push(arg.slice('--host='.length));
+    } else if (arg === '--target' || arg === '--targets') {
+      flags.targets.push(next());
+      flags.targetProvided = true;
+    } else if (arg.startsWith('--target=')) {
+      flags.targets.push(arg.slice('--target='.length));
+      flags.targetProvided = true;
+    } else if (arg.startsWith('--targets=')) {
+      flags.targets.push(arg.slice('--targets='.length));
+      flags.targetProvided = true;
+    } else if (arg === '--with-autopilot') {
+      flags.withAutopilot = true;
+      flags.withAutopilotProvided = true;
+    } else if (arg === '--no-autopilot') {
+      flags.withAutopilot = false;
+      flags.withAutopilotProvided = true;
     } else if (arg === '--check') {
       flags.check = true;
     } else if (arg === '--plan') {
@@ -230,6 +282,9 @@ function formatDoctorHuman(report) {
     lines.push(`Home Dir:  ${report.home_dir}`);
   }
   lines.push(`Package:   ${report.package.name}@${report.package.version}`);
+  if (report.cli) {
+    lines.push(`CLI Root:  ${report.cli.package_root} (fingerprint=${report.cli.fingerprint || 'unknown'})`);
+  }
   lines.push(`Runtime:   node ${report.runtime.node} (${report.runtime.platform})`);
   if (report.runtime.python.available) {
     lines.push(`Python:    ${report.runtime.python.command} (${report.runtime.python.version})`);
@@ -275,6 +330,7 @@ export async function main(
   };
   const pkg = getPackageInfo();
   try {
+    if (['kb', 'roofline', 'promote'].includes(argv[0])) return await runOffline(argv, streams);
     const { command: rawCommand, args, flags } = parseArgs(argv);
 
     if (flags.version && !rawCommand) {
@@ -290,11 +346,29 @@ export async function main(
     let command = rawCommand;
     if (!command) {
       if (interactive && !flags.json && !flags.yes) {
-        command = 'init';
+        command = 'setup';
       } else {
         streams.stdout.write(formatHelp(pkg));
         return 0;
       }
+    }
+
+    if (command === 'targets') {
+      const list = discoverTargets();
+      if (flags.json) {
+        printJson(list, streams.stdout);
+      } else {
+        for (const t of list) {
+          const badge = t.status === 'active' ? 'active' : 'placeholder';
+          const caps = t.capabilities.length > 0 ? t.capabilities.join(', ') : 'none yet';
+          streams.stdout.write(`${t.name.padEnd(10)} [${badge}] ${t.display_name}\n`);
+          streams.stdout.write(`  capabilities: ${caps}\n`);
+          if (t.description) {
+            streams.stdout.write(`  ${t.description}\n`);
+          }
+        }
+      }
+      return 0;
     }
 
     if (command === 'hosts') {
@@ -318,7 +392,10 @@ export async function main(
       return 0;
     }
 
-    if (command === 'init') {
+    if (command === 'setup' || command === 'init') {
+      if (flags.dryRun) throw new Error('use --check to preview an installation');
+      // Validate requested targets upfront before any prompt or writes.
+      const resolvedTargets = parseTargetList(flags.targets);
       let hostFlags = flags.hosts;
       let targetDir = flags.dir;
       let scope = explicitScope(flags);
@@ -329,6 +406,9 @@ export async function main(
         && !flags.check;
 
       if (shouldPrompt) {
+        if (command === 'setup') {
+          streams.stdout.write('Setup installs the tilelang-harness CLI globally through npm. Choose where to install the agent skills.\n');
+        }
         const prompted = await runInteractiveInstallPrompt({
           pkg,
           stdin: streams.stdin,
@@ -359,8 +439,14 @@ export async function main(
           scope,
           homeDir: streams.homeDir,
           host: layout,
+          targets: resolvedTargets,
+          withAutopilot: flags.withAutopilot,
           checkOnly: true,
         });
+      }
+      if (command === 'setup' && !flags.check) {
+        installGlobalCli(io.env ?? process.env);
+        if (!flags.json) streams.stdout.write('✔ Global CLI installed: tilelang-harness\n');
       }
       const results = layouts.map((layout) =>
         installWorkspace({
@@ -368,6 +454,8 @@ export async function main(
           scope,
           homeDir: streams.homeDir,
           host: layout,
+          targets: resolvedTargets,
+          withAutopilot: flags.withAutopilot,
           checkOnly: flags.check,
         }),
       );
@@ -375,17 +463,18 @@ export async function main(
         printJson(results.length === 1 ? results[0] : results, streams.stdout);
       } else {
         for (const res of results) {
+          const targetSummary = `targets=${resolvedTargets.join(',')}, mode=${flags.withAutopilot ? 'autopilot' : 'lean'}`;
           if (flags.check) {
             streams.stdout.write(
-              `[check] scope=${res.scope} host=${res.host} status=${res.status} skills_dir=${res.skills_dir}\n`,
+              `[check] scope=${res.scope} host=${res.host} status=${res.status} ${targetSummary} skills_dir=${res.skills_dir}\n`,
             );
           } else if (res.installed_skills.length > 0) {
             streams.stdout.write(
-              `✔ Installed ${res.installed_skills.length} skills (${res.scope}) for ${res.host} → ${res.skills_dir}\n`,
+              `✔ Installed ${res.installed_skills.length} skills (${res.scope}, ${targetSummary}) for ${res.host} → ${res.skills_dir}\n`,
             );
           } else {
             streams.stdout.write(
-              `✔ Skills already installed (${res.scope}) for ${res.host} → ${res.skills_dir}\n`,
+              `✔ Skills already installed (${res.scope}, ${targetSummary}) for ${res.host} → ${res.skills_dir}\n`,
             );
           }
           streams.stdout.write(`  Entry:    ${res.instruction_file}\n`);
@@ -395,9 +484,12 @@ export async function main(
         }
         if (!flags.check) {
           streams.stdout.write('\nNext steps:\n');
-          streams.stdout.write('  • Open any operator repository and start with $harness-new-project or $harness-onboard\n');
-          streams.stdout.write('  • Each repository uses its own .workspace/ at runtime; to keep shared .gitignore clean, run:\n');
-          streams.stdout.write('      echo ".workspace/" >> "$(git rev-parse --path-format=absolute --git-path info/exclude)"\n');
+          streams.stdout.write('  • Open any kernel repository and start with $tilelang-optimize (or run `tilelang-harness --help`)\n');
+          streams.stdout.write('  • Exclude ".tilelang-harness/" in .git/info/exclude (or .gitignore) to keep local runs and distilled KB untracked\n');
+          streams.stdout.write('  • Run "tilelang-harness targets" to see active and placeholder backends\n');
+          if (flags.withAutopilot) {
+            streams.stdout.write('  • For bulk Autopilot pipelines, use $tilelang-autopilot with .tilelang-harness/<project>/\n');
+          }
           streams.stdout.write('  • Run "tilelang-harness doctor" to verify your setup\n');
         }
       }
@@ -427,6 +519,10 @@ export async function main(
       if (flags.plan && planId) {
         throw new Error('use either --plan or --apply <PLAN_ID>, not both');
       }
+      const upgradeSelection = {
+        targets: flags.targetProvided ? parseTargetList(flags.targets) : undefined,
+        withAutopilot: flags.withAutopilotProvided ? flags.withAutopilot : undefined,
+      };
       if (flags.plan || !planId) {
         if (!flags.plan && !planId) {
           throw new Error('specify --plan to preview or --apply <PLAN_ID> to apply an upgrade');
@@ -436,6 +532,7 @@ export async function main(
           scope: target.scope,
           homeDir: streams.homeDir,
           host: target.layout,
+          ...upgradeSelection,
         });
         printJson(plan, streams.stdout);
         return 0;
@@ -446,6 +543,7 @@ export async function main(
         homeDir: streams.homeDir,
         host: target.layout,
         planId,
+        ...upgradeSelection,
       });
       printJson(result, streams.stdout);
       return 0;
@@ -502,11 +600,11 @@ export async function main(
         printJson(result, streams.stdout);
       } else if (flags.dryRun) {
         streams.stdout.write(
-          `[dry-run] Would remove ${result.files_to_remove.length} managed files (${result.scope}) for ${result.host} (${result.instruction_file}: ${result.instruction_action}); .workspace/ preserved.\n`,
+          `[dry-run] Would remove ${result.files_to_remove.length} managed files (${result.scope}) for ${result.host} (${result.instruction_file}: ${result.instruction_action}); .tilelang-harness/ preserved.\n`,
         );
       } else {
         streams.stdout.write(
-          `Uninstalled ${result.removed_files} managed files (${result.scope}) for ${result.host} (${result.instruction_file}: ${result.instruction_action}); .workspace/ preserved.\n`,
+          `Uninstalled ${result.removed_files} managed files (${result.scope}) for ${result.host} (${result.instruction_file}: ${result.instruction_action}); .tilelang-harness/ preserved.\n`,
         );
       }
       return 0;

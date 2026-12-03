@@ -21,7 +21,7 @@ function colorsEnabled(stdout) {
 export function renderBanner(pkg, stdout = process.stdout) {
   const c = makeColors(colorsEnabled(stdout));
   const title = `TileLang Harness v${pkg.version}`;
-  const subtitle = 'Ascend NPU TileLang Operator Harness Installer';
+  const subtitle = 'Multi-Backend TileLang Kernel Optimization Harness';
   const width = Math.max(title.length, subtitle.length) + 4;
   const top = `╭${'─'.repeat(width)}╮`;
   const bottom = `╰${'─'.repeat(width)}╯`;
@@ -88,7 +88,7 @@ export function applyScopeKey(state, key = {}) {
 export function renderScopeMenu(state, stdout = process.stdout) {
   const c = makeColors(colorsEnabled(stdout));
   const lines = [];
-  lines.push(`${c.cyan('?')} ${c.bold('Where would you like to install TileLang Harness?')}`);
+  lines.push(`${c.cyan('?')} ${c.bold('Where would you like to install the agent skills?')}`);
   lines.push(c.dim('  (↑/↓ move, Enter confirm, q cancel)'));
   lines.push('');
 
@@ -275,7 +275,7 @@ async function runRawMenu({ stdin, stdout, initialState, applyKey, renderLines, 
 export async function promptSelectScope({ stdin = process.stdin, stdout = process.stdout } = {}) {
   const c = makeColors(colorsEnabled(stdout));
   if (!stdin.isTTY || typeof stdin.setRawMode !== 'function') {
-    stdout.write(`${c.cyan('?')} ${c.bold('Install scope:')}\n`);
+    stdout.write(`${c.cyan('?')} ${c.bold('Skill install scope:')}\n`);
     stdout.write('  1) Global (recommended, install once for all repos)\n');
     stdout.write('  2) Local  (install into a single project directory)\n');
     const rl = readline.createInterface({ input: stdin, output: stdout });

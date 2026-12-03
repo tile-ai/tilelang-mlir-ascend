@@ -1,178 +1,64 @@
-# Operator Harness 开发路线图（ROADMAP）
+# TileLang Harness Roadmap
 
-> **目标**：让 Agent 在跨平台（Linux / Windows / macOS）、多客户端与零预装环境假设下，依托清晰的算子契约、确定性工具内核、硬件透视/防呆底座与持续增长的知识库，完成昇腾 TileLang 算子的开发、实卡验证、优化和交付。
->
-> **关联文档**：当前实现边界见 [能力表](capabilities.md) · 产品需求见 [需求](REQUIREMENTS.md) · 资产复用见 [复用计划](REUSE_PLAN.md) · Analysis 节点见 [analysis 设计](nodes/analysis.md)
+TileLang Harness aims to give coding agents **fast, honest hardware feedback** and **reusable micro-architecture knowledge** across every backend supported by [TileLang](https://github.com/tile-ai/tilelang)—without heavy ceremony or vendor lock-in.
 
----
-
-## 一、架构北极星与设计前提
-
-后续所有节点改造与新能力建设，统一遵守以下 4 条前提（用来指导选型与剪枝，避免文档与协议继续膨胀）：
-
-1. **面向工程类快模型设计（而非假设强模型单会话硬扛）**
-   不靠“让模型读几十 KB 流程法典与多跳 Skill”来维持纪律。凡是机械的协议投影、trace/CSV 解析、Roofline 查表算术、知识库过滤与结果校验，一律下沉为确定性工具；Prompt/Skill 只保留极薄的纯推理指导。
-2. **跨平台零环境假设（Harness 引擎与目标运行环境解耦）**
-   主场景覆盖 Windows / macOS / Linux 本机及远程 Linux 开发机，且**不假设用户预先安装 Python 或配好 CANN/TileLang**——准备算子运行环境本身是 Agent 的职责，Harness 自身核心引擎不能反向依赖目标环境。
-3. **多客户端兼容：单内核 + 双入口（MCP / CLI）+ 严控工具数**
-   确定性内核与客户端解耦，同时暴露薄 MCP（stdio / Streamable HTTP）与降级 CLI。默认全系统压在 **≤ 8 个粗粒度工具**（支持按节点 `--role` 进一步裁剪），保证在不支持 lazy-load 的客户端里也不会触发 Tool Schema 税和工具选择退化。
-4. **引擎静态化，知识与规则外部化**
-   只把稳定、通用的解析/计算/校验能力放入引擎；知识卡、硬件规格表、模板与诊断策略全部保留在仓库纯文本/JSON 中由引擎动态读取，确保高频知识演进只需 `git pull` 即生效，避免频繁发版与版本漂移。
+See also: [Architecture](architecture.md) · [Adding a Target](adding-a-target.md) · [Custom KB](custom-kb.md)
 
 ---
 
-## 二、路线图总览（Milestone Map）
+## Shipped Foundation
 
-```mermaid
-flowchart LR
-  M0["M0 回归基线<br/>(已完成)"] --> M1["M1 Analysis 重构<br/>薄 MCP 契约 + 离线回放<br/>(当前主线)"]
-  M0 --> M2["M2 质量与体验<br/>初版门槛 + 环境准备 + 薄评测<br/>(可并行)"]
-  M1 --> M3["M3 跨平台单文件引擎<br/>零 Python 依赖 + 多客户端分发"]
-  M2 --> M3
-  M1 --> M4["M4 健壮性与执行矩阵<br/>恢复演练 + 执行包 + 仿真后端"]
-  M3 --> M4
-```
-
-| 阶段 | 状态 | 核心目标 | 退出门槛（Exit Criteria） |
-| --- | --- | --- | --- |
-| **M0 回归基线** | ✅ 已完成 | 节点契约、search@2、三层知识库、Roofline/仿真/实卡归因脚本与安装器 | 158 项 CPU/mock 回归通过 |
-| **M1 Analysis 瘦身与薄 MCP 契约** | 🔥 **当前主线** | 根治复杂节点上下文退化；敲定“薄 MCP + 40 行纯认知 Skill”范式并用离线回放验证 | 离线回放集上上下文显著瘦身、一次合规率与已知瓶颈命中率达标 |
-| **M2 质量、环境与薄评测底座** | ⏳ 并行推进 | 抬高初版质量下限、优化端到端环境准备体验、沉淀通用防呆评测与可插拔执行口 | 标杆移植有接近门槛；环境可盘点/探针/日落；薄评测库不依赖私有机器脚本 |
-| **M3 跨平台零依赖分发** | 📋 待 M1 接口冻结 | 解决 Win/Mac/Linux 免装 Python 问题，形成“单文件引擎 + 多客户端零摩擦接入” | 三端单二进制（MCP+CLI）落地；空环境一键初始化、`doctor`、升级与卸载闭环 |
-| **M4 状态机加固与全执行矩阵** | 📋 按需启动 | 补齐中断恢复演练、标准化执行包、共享仿真后端与 `local/remote × host/docker` 矩阵 | 故障注入恢复无重复扣额；执行包直驱设备 runner；4 格执行矩阵逐格验收 |
-| **Backlog** | 🧊 暂不排期 | 多算子父子项目、新算子族/芯片/语言扩展、独立后台调度服务 | 出现明确业务场景后再立项 |
+- **Evaluation and analysis**: Native Python bench with a frozen baseline, paired timing, on-demand profiler capture and run history. The npm CLI provides offline roofline, knowledge queries, and deferred best promotion.
+- **Active Hardware Targets**:
+  - `ascend` — Huawei Ascend NPU target pack (`targets/ascend/`) with runtime hooks, verified Ascend 950 roofline catalogs, target profiling/simulation skills, examples, and distilled micro-architecture cards.
+- **Ultra-Thin Skills & Opt-In Autopilot**: Lean workflow skills (`tilelang-optimize`, `tilelang-distill`), multi-host `npx` installer (`codex`, `claude-code`, `antigravity`, `.agent`), and opt-in `tilelang-autopilot` (`--with-autopilot`) for multi-operator batch pipelines.
+- **Pluggable Knowledge Base (`tilelang_harness.kb`)**: Built-in zero-dependency `local` Markdown store, custom `KnowledgeBackend` plugin loading (`pkg.mod:factory`, file path, or entry point), and clean `none` mode for external RAG/Wiki MCP servers.
 
 ---
 
-## 三、M0：已具备的基础（回归基线）
+## Near-Term Priorities
 
-以下能力已完成并纳入回归基线（仅代表产品骨架与协议路径就绪，不代表通用可插拔设备后端或全执行矩阵已验收）：
+### 1. Community Target Onboarding (`cuda` & `rocm`)
+Graduate `targets/cuda/` and `targets/rocm/` from `placeholder` to `active` via self-contained target packs:
+- Verified hardware peak tables (compute throughput & memory bandwidth across common GPU SKUs).
+- Accurate timing (`measure`), on-demand profiler capture (`ncu` / `rocprof`), target profiling skills, and roofline grounding.
+- CPU-safe conformance tests (`tests/targets/test_target_conformance.py`).
+- Contributions welcome in a single PR—see [Adding a Target](adding-a-target.md).
 
-- [x] **项目与调度骨架**：`new-project` / `onboard` / `archive` / `restore`、`status` / `next` / `automatic` 入口；TASK/RESULT `@4`、输入冻结、结构化接收与独立晋升；`search@2` 依赖队列、控制账本与资源预留/结算。
-- [x] **评测与执行基础**：本地 Python runner、真实 CPU 评测、设备最终回执核验与逐 case 清理；`torch_npu` 测量/诊断接线（CPU mock 覆盖）。
-- [x] **领域工具与知识库**：双引擎 Roofline（`ascend-roofline`）、Ascend950 仿真 trace 增强导出（`ascend950-simulation`）、Ascend950 实卡流水-源码归因（`ascend950-device-profiling`：`mark_stamp` + `PipeTimeline` / `-g` `InstrTimeline` / `Source,PCSampling` 离线解析）、阶段拆分/自动流水指导（`tilelang-ascend-generation`）与三层知识库（`tilelang-ascend-knowledge` + `validate_kb.py`）。
-- [x] **安装与回归**：技能副本安装、受管清单、升级计划、中断恢复/回滚与 158 项 CPU/mock 回归。
+### 2. Static Pre-Compile Verifiers
+Add fast, deterministic pre-compile static checks in the native bench so broken or infeasible schedules fail in milliseconds before invoking full backend compilation:
+- On-chip buffer / shared-memory capacity checks across multi-buffering stages.
+- Tile alignment, tail-mask coverage, and basic synchronization hazard checks.
+- Target-extensible rule hooks so each backend can register hardware-specific static limits without bloating core.
 
----
+### 3. `TileSight` Cost Model Hook
+Introduce a lightweight, pluggable schedule cost-model hook alongside `roofline`:
+- Estimate latency, memory traffic, and occupancy/pipeline efficiency for candidate schedules before on-device benchmarking.
+- Prune clearly dominated tile shapes early during both interactive optimization (`tilelang-optimize`) and batch search (`tilelang-autopilot`).
+- Keep the hook strictly optional and backend-extensible so targets without a trained model continue using analytical roofline bounds cleanly.
 
-## 四、M1（当前主线）：`analysis` 节点重构、薄 MCP 契约与离线回放评测
-
-> **为什么排在第一**：当前 `harness-analysis/SKILL.md` 在 2 跳内扇出 80+ 份文档（近 500 KB），将控制面法典、采集侧手册、工具 schema 与诊断知识混装在同一上下文中。这直接导致工程类快模型上下文涣散，也是 [GitHub Issue #271](https://github.com/tile-ai/tilelang-mlir-ascend/issues/271)（强/弱模型适配）的核心症结——**解法不是删减纪律做成宽松 `lite` 模式，而是把协议、解析与算术下沉给确定性工具，把 Skill 瘦身成纯认知层。**
-
-### M1.1 建立离线回放代理评测（Offline Replay Eval）
-> 端到端算子提速周期长、方差大，无法作为 Harness 迭代的常规 A/B 基准；改用固定历史现场的离线回放，量化低方差代理指标。
-
-- [x] **构建首批只读离线回放演练集与裁判评审指南**（演练集与实卡轨迹独立追踪于 `harness-benchmark` 分支的 `analysis-replay/flashmask-prefill-bwd/`，不进入主代码分支）
-  - **已交付**：在独立 `harness-benchmark` 分支沉淀 `E1 (C000)` → `E5 (C036)` 五关递进 Ascend 950DT 实卡回放套件、只读正交沙箱导出器（`baseline|attributed` × `none|full|blind`）与 LLM-as-Judge 模板，覆盖以下 3 项代理指标：
-    1. **上下文卫生度**：完成分析并提交所需的总输入 tokens、读取的非必要文件数、工具交互轮数；
-    2. **契约一次合规率**：不经人工纠正一次通过 schema / 证据引用 / 权限边界校验的比例；
-    3. **已知瓶颈与反例命中率**：在已知真因的历史现场上准确命中真实瓶颈，且不重提现场/知识库已证伪方向的比例。
-  - **验收**：已完成首轮 3 模型 × 2 组 × 5 关共 30 场闭卷双裁判基线对照（0 泄漏、MAE = 6.17 分），直接量化验证了进入 M1.2（薄 MCP + Skill 瘦身）的必要性。
-
-### M1.2 冻结 `analysis` 薄工具契约（语言无关，面向 ≤ 8 工具预算）
-> 遵循“胖返回、少轮次”与“保留排障逃生通道”原则，先定接口 JSON 契约，不绑定实现语言。
-
-- [ ] **定义并文档化 5–6 个高内聚分析工具契约**
-  - **交付**：覆盖以下工具的输入/输出 JSON Schema、错误码、截断/告警字段及原始证据指针（确保异常格式时模型仍可降级查看样本，不陷入黑盒死循环）：
-    - `harness_brief(node, run_id)`：一次性投影当前任务目标、白名单边界、已绑定环境能力、已有产物清单及同机制历史 Top-3（取代通读 50+ KB 控制面文档）；
-    - `profile_inspect(run_id, view)`：统一封装 `profile_summary` / `parse_mark_stamp` / `parse_instr_timeline`，按视图返回紧凑摘要、Top WAIT 源码行、`warnings` 与可用字段列表；
-    - `roofline_analyze(spec, measured_us)`：动态读取仓库外部 `peaks`/`hardware` JSON，返回可复算的 F/D/AI/MFU/BWU、模型限制项与来源说明；
-    - `kb_search(family, symptoms, arch)` / `kb_read(card_id)`：按 frontmatter 过滤知识库并返回 Top-3 摘要与按需卡片全文；
-    - `harness_submit(node, payload)`：实时校验必填字段、证据 sha256、`prior_nodes` 与权限边界，不合格返回精确单条报错。
-  - **验收**：所有工具均支持“Core 纯函数 → CLI + MCP 双入口”，且硬件表/知识卡/模板全部外置，不硬编码进工具代码。
-
-### M1.3 `harness-analysis` Skill 瘦身与 Producer/Consumer 视角拆分
-- [ ] **重构 `harness-analysis/SKILL.md` 为超薄纯认知指南（目标 ≤ 50 行）**
-  - **交付**：
-    1. 删除指向控制面法典（`node-contract`、`next-action`、`project-management`、`execution-control`）与兄弟节点 `SKILL.md`（`harness-develop`、`harness-port-baseline`）的路径链接，改为由工具投影/纯文本标识引用；
-    2. 拆分 [ascend950-device-profiling](../assets/skills/ascend950-device-profiling/SKILL.md) 等工具 Skill 的 **Producer（采集插桩，归 `develop`）** 与 **Consumer（离线消费，归 `analysis`）** 边界；
-    3. 引入显式分诊门控表（含负向排除规则 `Do NOT Read`，如精度失败禁读性能与 Roofline 资料）与可选 Subagent 证据隔离提示（宿主支持时优先窄上下文提取证据，不支持时按门控单路执行）。
-  - **验收**：`analysis` 入口 1-hop/2-hop 文档扇出大幅收窄（无控制面与采集侧泄露），仅保留“症状对齐 → 源码归因 → 反例核查 → 最小可证伪假设”的纯推理路径。
-
-### M1.4 薄 MCP 原型实现与高难算子磨合
-- [ ] **基于现有纯标准库 Python 内核实现首个薄 MCP + CLI 原型**
-  - **交付**：不重写底层算法，用极薄包装层将 M1.2 的 5–6 个工具同时暴露为 stdio MCP（支持 `--role=analysis`）与 CLI 子命令；在真实高难算子离线回放集上用工程类快模型迭代调优返回粒度与报错文案。
-  - **验收**：完成原型在离线回放集上的对照验证，将磨合稳定的接口契约冻结为 M3 单文件引擎的输入规格；根据实测结果将同模式按需推广至 `develop` / `port-baseline`。
+### 4. Custom RAG & Vector Knowledge Plugins
+Expand the `tilelang_harness.kb` ecosystem beyond the built-in `local` Markdown scanner:
+- Reference plugin templates for vector databases, hybrid BM25 + embedding retrieval, and team knowledge graphs implementing `KnowledgeBackend` ([Custom KB](custom-kb.md)).
+- End-to-end MCP composition guides for pairing `TILELANG_HARNESS_KB_BACKEND=none` with external RAG or Wiki MCP servers.
+- Optional schema validation utilities for teams curating large multi-target knowledge repositories.
 
 ---
 
-## 五、M2（近期并行主线）：算子初版质量、环境准备体验与薄评测底座
+## Medium-Term Exploration
 
-本阶段各子项与 M1 相互独立，可按当前实战瓶颈穿插推进：
+### 5. Optional Standalone Single-Binary Engine
+Investigate packaging the deterministic core core (CLI + manifest discovery, roofline math, history logging, and KB scanner) as an optional cross-platform single binary (Linux / macOS / Windows):
+- Eliminates local Python setup friction for lightweight IDE and coding-agent environments while preserving full Python SPI extensibility.
+- Keeps hardware catalogs, knowledge cards, and target packs externalized as plain files so updates take effect via `git pull` without binary rebuilds.
 
-### M2.1 算子编写质量与标杆初版门槛
-- [ ] **补齐多范式对照样例与选型回归（完善 `tilelang-ascend-knowledge`）**
-  - **交付**：① 同一语义下“高级接口 / Stage 约束 / 显式 intrinsic”三种写法的精炼可运行对照样例；② `PORTING` 模板固化分阶段范式选型与 SIMD/SIMT 正交字段；③ 单缓冲可行但多缓冲超限的片上容量反例检查及 4 类选型回归用例。
-  - **验收**：无显式提示时，新 Agent 能依据参考策略与容量约束自主完成有证据的写法选型。
-- [ ] **强化 `port-baseline` 编码前映射与初版性能接近门槛**
-  - **交付**：编码前强制完成参考源码、实际分派与 tiling/布局/同步映射（偏离须给依据，禁止擅加未要求约束）；补齐无性能源码时 `initial-and-validate` 对 `absolute`/`model`/`none` 目标的模型假设记录；为逐 case 固定与最终目标分列的**初版性能接近门槛**。
-  - **验收**：策略落实、全部必选精度通过且达初版接近门槛后才交接 `analysis`，避免纯按公式重写且性能严重脱节的初版直接流转。
-
-### M2.2 需求入口与端到端环境准备体验
-- [ ] **集中式需求澄清入口（交互与 Markdown 模板等价）**
-  - **交付**：`new-project`/`onboard` 先吸收已有仓库与环境事实，再一次列出全部待定项；支持交互提问时优先交互，否则输出固定 Markdown 回答模板。
-  - **验收**：支持一次全答或暂缓单项；不重复追问已知事实；两种入口产出等价决定记录。
-- [ ] **环境生命周期治理（盘点复用 + 快速探针 + 日落机制）**
-  - **交付**：① 共享环境/索引模板补齐 `proposal`/`active`/`blocked`/`sunset` 状态、权限与缓存隔离约束；② `prepare-environment` 启动先盘点已有环境并优先复用；③ 提供只读有界的轻量环境快速探针（区分可复用/可修复/暂忙/不兼容，import 成功不代替运行通过）；④ 建立跨项目生效的 `sunset` 日落与显式复验重启用机制。
-  - **验收**：新 Agent 单凭记录即可判定环境可选性与排障路径；已日落环境在跨项目场景中自动停止选用。
-- [ ] **通用 host / docker 基础环境脚手架模板**
-  - **交付**：不含私人路径与硬编码外部版本的通用依赖清单与 Dockerfile 模板，项目专属依赖通过扩展层隔离接入。
-  - **验收**：用户/Agent 按模板生成并绑定后可直接跑通标准测试入口，多项目复用基础环境且源码/缓存隔离。
-
-### M2.3 薄防呆评测基座与可插拔执行适配口
-- [ ] **沉淀通用物理防呆评测薄库与可插拔 NPU 执行接口**
-  - **交付**：① 将 `NaN` 哨兵预填、独立高精度参考、动态元数据原位改写防缓存污染、同批 AB/BA 配对、主频采集、生成代码 SHA-256 锁定、执行与解析解耦沉淀为通用薄库（私有共享裸机胶水不进本体）；② 按 [复用计划](REUSE_PLAN.md) 提供可插拔 Onboard/DeepJIT 执行适配口（探测/提交/查询/取消超时/原始产物回收，错误候选跳过正式计时）。
-  - **验收**：独立安装零私有机器依赖；解析失败不影响已落盘样本复算；超时/断线/取消路径可追踪。
+### 6. Offline Replay & Agent Evaluation Suites
+Build reproducible, hardware-free replay suites across targets to evaluate skill clarity, context efficiency, first-pass contract compliance, and bottleneck attribution accuracy as new models and targets arrive.
 
 ---
 
-## 六、M3（跨平台分发里程碑）：零 Python 依赖引擎与多客户端接入
+## Contributing
 
-> **启动条件**：M1 的核心工具契约经离线回放磨合稳定后启动，集中解决“情况 B（Win/Mac/Linux 用户不预装 Python + 多客户端零摩擦使用）”。
-
-- [ ] **静态单文件 Harness 引擎（MCP + CLI 共核，三端分发）**
-  - **交付**：将 M1 冻结的纯文本/JSON/CSV/算术/校验内核以静态单文件原生二进制形式（Go 或 Rust）编译发布 `linux-amd64/arm64`、`darwin-arm64`、`windows-amd64.exe`；同一二进制内置 `serve`（stdio / Streamable HTTP MCP）与 `cli`（降级命令行），知识库、硬件表与模板全部动态读取仓库外置资产。
-  - **验收**：Windows / macOS / Linux 裸机不装 Python 即可启动 `analysis` 离线分析与契约校验；修改知识卡或硬件 JSON 无需重新编译引擎。
-- [ ] **多客户端标准接入与完整安装生命周期**
-  - **交付**：① 提供跨客户端配置模板（如 `.mcp.json` / Plugin 打包）与版本化 `init` 入口（零私人路径或硬编码 commit）；② 只读 `doctor` 诊断命令（检查安装、宿主接入、二进制/运行时与环境缺口，零副作用）；③ 受管卸载与配置迁移（保留用户修改、worktree 与 `.workspace/`）；④ 保留在途任务引用的旧工具束并验证升级接续。
-  - **验收**：使用真实打包产物在干净目录完成 `init → doctor → 冷启动最小工作流 → 升级/回滚 → 卸载` 全流程验收。
-- [ ] **评估共享只读能力解耦为团队 Streamable HTTP MCP（可选）**
-  - **交付**：评估将完全不依赖本地工作区的 `kb_search` / `roofline_analyze` 额外支持团队级只读 HTTP 服务形态，实现知识与芯片参数集中更新，本地引擎继续专注 `.workspace/` 状态与离线 trace。
-  - **验收**：与本地 stdio 引擎共享同一套工具 Schema，客户端切换无感。
-
----
-
-## 七、M4（体系加固与规模化）：状态机健壮性、执行包与全执行矩阵
-
-以下模块彼此独立，按真实项目规模与机器条件择机推进：
-
-### M4.1 状态机恢复与搜索纪律加固
-- [ ] **只读状态汇总与摘要幂等重建**：统一展示在途/未知作业、未结预留、待确认回执、知识失效与漂移水位；支持从唯一事实源（`project.json` / `search/tree.json`）无损重建 `STATE` / `AUTOMATIC` / `RESOURCE_USAGE`，且宿主步数与程序准入 run 数分列。
-- [ ] **跨持久化边界中断恢复演练**：覆盖启动、进程/设备回执、资源结算、accept、环境发布与摘要更新的故障注入用例，确保恢复后无重复执行、无重复扣额、不提前释放 unknown 资源。
-- [ ] **多 case 权重排名与交付复验规则**：固化业务权重、允许退化与汇总统计口径，记录 best 选型理由与独立复验结果。
-- [ ] **大预算机制准入、有界消融与来源过期触发**：① 为大预算实验配置机制准入门槛（预期机制/历史近邻/反证/停止条件）；② 为复合优化生成有界消融任务区分各因素贡献；③ 按版本/环境/有效期触发 baseline 与 `compiler-note` 知识条目复查（冷却与远端发布保留人工批准）。
-
-### M4.2 标准化执行包与编译产物导出
-- [ ] **版本化候选执行包契约与 ABI 导出**：定义覆盖语义、shape/dtype/layout/stride、workspace 与多阶段同步的执行包契约；从编译产物导出入口、ABI、grid/block、mix mode、动态 local memory 与 stream 元数据。
-- [ ] **设备 runner 直驱执行包与跨环境缓存失效**：runner 直接校验并消费执行包（缺失/错误字段在设备执行前拒绝）；将源码、编译选项、目标与工具链身份纳入缓存校验防误用旧产物。
-
-### M4.3 仿真执行后端与 `local/remote × host/docker` 执行矩阵
-- [ ] **接入共享 simulator 执行后端并打通证据链**：建立与实卡授权隔离的共享仿真环境、探针与提交/查询/取消/产物回收接口；将 `ascend950-simulation` 导出脚本打通至 `collect-only → analysis`。
-- [ ] **逐格验收 `local/remote × host/docker` 剩余设备执行组合**：逐项验证编译/运行位置、镜像挂载、设备映射与异常恢复，不以单一组合外推全矩阵。
-
----
-
-## 八、远期 Backlog（暂不排期，按场景立项）
-
-- [ ] **Subproject 与父子项目协作**：面向整网或多算子融合协作，设计父子契约、源码归属、预算与独立恢复。
-- [ ] **扩大算子族、动态 shape 与芯片覆盖**：区分“按 shape 重 JIT”与“单二进制运行时动态 shape”，为新增算子族与新芯片建立独立参考与边界 case。
-- [ ] **接入下一种语言或宿主**：如独立 AscendC 算子开发入口（与 TileLang 生成产物隔离）或新 coding agent 宿主。
-- [ ] **按实测瓶颈评估后台调度服务**：仅当重复准备或宿主吞吐出现可量化瓶颈时再有界引入，保持现有宿主推进方式可用。
-
----
-
-## 更新约定
-
-- 每项交付须附对应自动化回归、离线回放或真实项目验证证据后方可勾选，并同步更新 [能力表](capabilities.md)。
-- 私有机器路径、具体高难算子实验记录与外部仓库 commit 留在用户项目 `.workspace/`，不进入本仓库产品文档与资产。
-- 开发限定在 `harness` 及其派生分支：`docs/` 放设计文档，`assets/skills/` 放对外技能/知识库/脚本，`scripts/` 放安装工具，`tests/` 放回归测试。
+- **Contribute a backend (`cuda`, `rocm`, or custom accelerator)**: [docs/adding-a-target.md](adding-a-target.md)
+- **Build a custom RAG / vector KB plugin**: [docs/custom-kb.md](custom-kb.md)
+- **Review core contracts & invariants**: [docs/architecture.md](architecture.md)

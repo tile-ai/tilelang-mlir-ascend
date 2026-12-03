@@ -1,7 +1,7 @@
 {
   "name": "tilelang-harness",
   "version": "0.1.0",
-  "description": "Cross-platform CLI for installing and managing Operator Harness skills and workspace lifecycle for Ascend NPU TileLang development",
+  "description": "Lightweight multi-backend CLI for installing and managing TileLang Harness skills and workspaces",
   "type": "module",
   "engines": {
     "node": ">=18.0.0"
@@ -17,19 +17,25 @@
     "src/",
     "assets/codex/AGENTS.md",
     "assets/skills/**",
+    "targets/",
+    "knowledge/",
+    "python/",
+    "pyproject.toml",
     "!**/__pycache__/**",
     "!**/*.pyc",
     "!**/*.pyo",
-    "README.md"
+    "README.md",
+    "README.zh-CN.md",
+    "docs/adding-a-target.md"
   ],
   "scripts": {
     "test": "node --test tests/cli/*.test.mjs"
   },
   "keywords": [
     "tilelang",
-    "ascend",
-    "npu",
-    "operator-harness",
+    "tile-ai",
+    "kernel-optimization",
+    "roofline",
     "codex",
     "claude-code",
     "antigravity",

@@ -1,0 +1,8 @@
+{
+  "schema": "tilelang-harness/target@1",
+  "name": "example",
+  "display_name": "Example Target",
+  "status": "placeholder",
+  "adapter": null,
+  "capabilities": []
+}

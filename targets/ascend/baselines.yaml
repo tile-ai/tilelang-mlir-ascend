@@ -1,0 +1,43 @@
+schema: tilelang-harness/baselines@1
+target: ascend
+repositories:
+  - name: cann/ops-transformer
+    url: https://gitcode.com/cann/ops-transformer
+    category: operator-library
+    scope: Attention and MoE kernels, ACLNN interfaces, version variants and dispatch.
+  - name: cann/ops-nn
+    url: https://gitcode.com/cann/ops-nn
+    category: operator-library
+    scope: Neural network kernels including matrix operations and activations.
+  - name: cann/ops-math
+    url: https://gitcode.com/cann/ops-math
+    category: operator-library
+    scope: Mathematical operations, tensor transforms and random number generation.
+  - name: cann/ops-cv
+    url: https://gitcode.com/cann/ops-cv
+    category: operator-library
+    scope: Image processing and object detection kernels.
+  - name: cann/ascend-transformer-boost
+    url: https://gitcode.com/cann/ascend-transformer-boost
+    category: fused-operators
+    scope: Trace fused ATB calls through native kernels, external libraries and graph composition.
+  - name: cann/catlass
+    url: https://gitcode.com/cann/catlass
+    category: kernel-templates
+    scope: Concrete matrix template instances with fixed configurations and full invocation costs.
+  - name: sgl-project/sgl-kernel-npu
+    url: https://github.com/sgl-project/sgl-kernel-npu
+    category: inference-framework
+    scope: Identify Ascend C inference kernels through csrc, registrations and tests.
+  - name: vllm-project/vllm-ascend
+    url: https://github.com/vllm-project/vllm-ascend
+    category: inference-framework
+    scope: Trace bindings and dispatch to custom Ascend C kernels or ACLNN wrappers.
+  - name: cann/cann-samples
+    url: https://gitcode.com/cann/cann-samples
+    category: examples
+    scope: Specialized high-performance examples for local evaluation.
+  - name: cann/asc-devkit
+    url: https://gitcode.com/cann/asc-devkit
+    category: development-kit
+    scope: Ascend C API semantics and buildable operator examples.

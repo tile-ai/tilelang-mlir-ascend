@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { ALL_SKILL_NAMES } from './targets.mjs';
 
 export const SCOPES = Object.freeze(['global', 'local']);
 
@@ -174,27 +175,19 @@ export function normalizeEol(text) {
   return text.replace(/\r\n/g, '\n');
 }
 
+// Older installations can still be adopted, upgraded, rolled back, or uninstalled.
 export const EXTRA_MANAGED_SKILL_NAMES = Object.freeze([
-  'ascend950-simulation',
-  'ascend950-device-profiling',
-  'tilelang-ascend-generation',
-  'tilelang-ascend-knowledge',
-  'ascend-roofline',
-  // Retain previous skill name so managed upgrades can remove/restore its files.
-  'ascend-mfu',
+  ...ALL_SKILL_NAMES, 'ascend-roofline', 'tilelang-ascend-knowledge', 'ascend-mfu',
 ]);
 
-export function isManagedSkillName(name) {
-  return typeof name === 'string'
-    && (name.startsWith('harness-') || EXTRA_MANAGED_SKILL_NAMES.includes(name));
+export function isManagedSkillName(name, additionalNames = []) {
+  return typeof name === 'string' && (EXTRA_MANAGED_SKILL_NAMES.includes(name)
+    || additionalNames.includes(name) || name.startsWith('harness-'));
 }
 
-function rewriteManagedSkillPaths(text, targetPrefix) {
-  let out = text.replaceAll('.agents/skills/harness-', `${targetPrefix}/harness-`);
-  for (const name of EXTRA_MANAGED_SKILL_NAMES) {
-    out = out.replaceAll(`.agents/skills/${name}`, `${targetPrefix}/${name}`);
-  }
-  return out;
+function rewriteManagedSkillPaths(text, targetPrefix, names) {
+  return text.replace(/\.agents\/skills\/([\w.-]+)/g, (ref, name) =>
+    name !== 'tilelang-ascend' && isManagedSkillName(name, names) ? `${targetPrefix}/${name}` : ref);
 }
 
 export function renderEntryForHost(rawEntryText, layout) {
@@ -203,7 +196,7 @@ export function renderEntryForHost(rawEntryText, layout) {
   if (targetPrefix === '.agents/skills') {
     return normalized;
   }
-  return rewriteManagedSkillPaths(normalized, targetPrefix);
+  return rewriteManagedSkillPaths(normalized, targetPrefix, layout.skillNames);
 }
 
 export function renderSkillFileForHost(relativeSkillPath, buffer, layout) {
@@ -215,7 +208,7 @@ export function renderSkillFileForHost(relativeSkillPath, buffer, layout) {
     return buffer;
   }
   const original = buffer.toString('utf8');
-  const rewritten = rewriteManagedSkillPaths(original, targetPrefix)
+  const rewritten = rewriteManagedSkillPaths(original, targetPrefix, layout.skillNames)
     .replaceAll('`.agents/skills/`', `\`${targetPrefix}/\``)
     .replace(/(\r?\n  )\.agents\/skills\/(\r?\n)/g, `$1${targetPrefix}/$2`);
   return rewritten === original ? buffer : Buffer.from(rewritten, 'utf8');

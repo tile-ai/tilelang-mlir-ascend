@@ -1,0 +1,10 @@
+{
+  "schema": "tilelang-harness/target@1",
+  "name": "cuda",
+  "display_name": "CUDA",
+  "status": "placeholder",
+  "adapter": null,
+  "capabilities": [],
+  "hardware_catalog": null,
+  "knowledge_dir": null
+}

@@ -1,0 +1,10 @@
+{
+  "schema": "tilelang-harness/target@1",
+  "name": "rocm",
+  "display_name": "ROCm",
+  "status": "placeholder",
+  "adapter": null,
+  "capabilities": [],
+  "hardware_catalog": null,
+  "knowledge_dir": null
+}

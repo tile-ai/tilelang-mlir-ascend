@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 630" width="1080" height="630">
+  <defs>
+    <style>
+      .bg { fill: #FFFFFF; }
+      .panel { fill: #FFFFFF; stroke: #CBD5E1; stroke-width: 1.2; }
+      .stage-box { fill: #F4F8FC; stroke: #2B5B84; stroke-width: 1.35; }
+      .stage-iter { fill: #F2FAF7; stroke: #1F6E5C; stroke-width: 1.45; }
+      .sub-box { fill: #FFFFFF; stroke: #64748B; stroke-width: 1.1; }
+      .base-band { fill: #1E3A5F; stroke: #0F2744; stroke-width: 1.3; }
+      .mode-light { fill: #EDF4FB; stroke: #2B5B84; stroke-width: 1.35; }
+      .mode-heavy { fill: #FFFBF5; stroke: #B45309; stroke-width: 1.35; }
+      .gate-pill { fill: #1E3A5F; }
+      .soft-pill { fill: #E6F0F9; stroke: #8FAEC9; stroke-width: 1; }
+      .amber-pill { fill: #FAECD8; stroke: #D9A773; stroke-width: 1; }
+
+      .panel-title { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; font-size: 14px; font-weight: 700; fill: #0F172A; }
+      .box-title { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; font-size: 12.5px; font-weight: 700; fill: #0F172A; }
+      .box-title-w { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; font-size: 12.8px; font-weight: 700; fill: #FFFFFF; }
+      .box-sub { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; font-size: 10.8px; fill: #475569; }
+      .box-sub-w { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; font-size: 10.6px; fill: #DCE7F5; }
+      .pill-w { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; font-size: 9.8px; font-weight: 700; fill: #FFFFFF; }
+      .pill-b { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; font-size: 9.8px; font-weight: 700; fill: #1E3A5F; }
+      .pill-a { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; font-size: 9.8px; font-weight: 700; fill: #9A3412; }
+      .caption { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; font-size: 11.5px; fill: #475569; }
+      .arrow { stroke: #334155; stroke-width: 1.4; fill: none; }
+      .arrow-sage { stroke: #1F6E5C; stroke-width: 1.4; fill: none; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#334155"/>
+    </marker>
+    <marker id="arr-sage" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#1F6E5C"/>
+    </marker>
+  </defs>
+
+  <rect width="1080" height="630" class="bg"/>
+
+  <!-- ================= PANEL (a): FOUR-STAGE LIFECYCLE (FULL WIDTH TOP) ================= -->
+  <rect x="16" y="16" width="1048" height="292" rx="6" class="panel"/>
+  <text x="36" y="44" class="panel-title">(a) 算子研发自然四阶段闭环与硬/软约束边界</text>
+  <rect x="752" y="28" width="132" height="20" rx="3" class="gate-pill"/>
+  <text x="818" y="42" text-anchor="middle" class="pill-w">代码级硬门禁 (Invariant)</text>
+  <rect x="896" y="28" width="148" height="20" rx="3" class="soft-pill"/>
+  <text x="970" y="42" text-anchor="middle" class="pill-b">Agent 自主探索自由度</text>
+  <line x1="36" y1="56" x2="1044" y2="56" stroke="#E2E8F0" stroke-width="1"/>
+
+  <!-- Horizontal 4-Stage Flow: Stage 1 -> Stage 2 -> Stage 3 (Expanded) -> Stage 4 -->
+  <!-- Stage 1 -->
+  <rect x="36" y="76" width="186" height="206" rx="5" class="stage-box"/>
+  <text x="48" y="100" class="box-title">Stage 1 · Define</text>
+  <text x="48" y="118" class="box-sub">明确任务契约</text>
+  <line x1="48" y1="128" x2="210" y2="128" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="48" y="148" class="box-sub">• 语义与动态 shape</text>
+  <text x="48" y="168" class="box-sub">• 容限与计时边界</text>
+  <text x="48" y="188" class="box-sub">• 整网缓冲初始化约定</text>
+  <text x="48" y="218" class="box-title" style="font-size:11px;fill:#1E3A5F;">产出：spec.json</text>
+  <rect x="48" y="246" width="110" height="20" rx="3" class="soft-pill"/>
+  <text x="103" y="260" text-anchor="middle" class="pill-b">轻量契约 · 无审批</text>
+
+  <!-- Stage 2 -->
+  <rect x="246" y="76" width="200" height="206" rx="5" class="stage-box"/>
+  <text x="258" y="100" class="box-title">Stage 2 · Freeze</text>
+  <text x="258" y="118" class="box-sub">环境校验与冻结基线</text>
+  <line x1="258" y1="128" x2="434" y2="128" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="258" y="148" class="box-sub">• 验证目标运行环境</text>
+  <text x="258" y="168" class="box-sub">• 物理分离考卷与候选</text>
+  <text x="258" y="188" class="box-sub">• 实测标杆并锁考卷指纹</text>
+  <text x="258" y="218" class="box-title" style="font-size:11px;fill:#1E3A5F;">产出：baseline.json</text>
+  <rect x="258" y="246" width="132" height="20" rx="3" class="gate-pill"/>
+  <text x="324" y="260" text-anchor="middle" class="pill-w">SHA-256 漂移降级护栏</text>
+
+  <!-- Stage 3 (Iterate Loop - widest center focus) -->
+  <rect x="470" y="76" width="382" height="206" rx="5" class="stage-iter"/>
+  <text x="484" y="100" class="box-title">Stage 3 · Iterate（归因 ↔ 改码 ↔ 评测）</text>
+  <rect x="720" y="84" width="120" height="20" rx="3" class="soft-pill"/>
+  <text x="780" y="98" text-anchor="middle" class="pill-b">单会话自由迭代</text>
+
+  <rect x="484" y="116" width="110" height="118" rx="4" class="sub-box"/>
+  <text x="539" y="136" text-anchor="middle" class="box-title" style="font-size:11.5px;">1. 锚定与假设</text>
+  <text x="494" y="158" class="box-sub">roofline 上限</text>
+  <text x="494" y="176" class="box-sub">kb 查正/反例</text>
+  <text x="494" y="194" class="box-sub">提可证伪假设</text>
+
+  <rect x="610" y="116" width="118" height="118" rx="4" class="sub-box"/>
+  <text x="669" y="136" text-anchor="middle" class="box-title" style="font-size:11.5px;">2. 改码与评测</text>
+  <text x="620" y="158" class="box-sub">修改候选实现</text>
+  <text x="620" y="176" class="box-sub">精度全过门禁</text>
+  <text x="620" y="194" class="box-sub">AB/BA 防呆计时</text>
+  <text x="620" y="212" class="box-sub">自动记账 best</text>
+
+  <rect x="744" y="116" width="96" height="118" rx="4" class="sub-box"/>
+  <text x="792" y="136" text-anchor="middle" class="box-title" style="font-size:11.5px;">3. 离线归因</text>
+  <text x="752" y="158" class="box-sub">按需触发采集</text>
+  <text x="752" y="176" class="box-sub">profile 解析</text>
+  <text x="752" y="194" class="box-sub">定位源码瓶颈</text>
+
+  <!-- Internal Stage 3 loop arrows -->
+  <path d="M 594 175 L 610 175" class="arrow-sage" marker-end="url(#arr-sage)"/>
+  <path d="M 728 175 L 744 175" class="arrow-sage" marker-end="url(#arr-sage)"/>
+  <path d="M 792 234 L 792 262 L 539 262 L 539 234" class="arrow-sage" marker-end="url(#arr-sage)"/>
+  <text x="666" y="256" text-anchor="middle" class="box-sub" style="font-size:10px;fill:#1F6E5C;font-weight:700;">多轮自主闭环（未达标继续，达标进入验收）</text>
+
+  <!-- Stage 4 -->
+  <rect x="876" y="76" width="168" height="206" rx="5" class="stage-box"/>
+  <text x="888" y="100" class="box-title">Stage 4 · Deliver</text>
+  <text x="888" y="118" class="box-sub">全量验收与沉淀</text>
+  <line x1="888" y1="128" x2="1032" y2="128" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="888" y="148" class="box-sub">• 全必选 case 复验</text>
+  <text x="888" y="168" class="box-sub">• 保留慢 case 与边界</text>
+  <text x="888" y="188" class="box-sub">• 输出可复现命令</text>
+  <text x="888" y="208" class="box-sub">• 可选 kb distill</text>
+  <rect x="888" y="246" width="114" height="20" rx="3" class="gate-pill"/>
+  <text x="945" y="260" text-anchor="middle" class="pill-w">全必选集完整复验</text>
+
+  <!-- Stage connectors -->
+  <path d="M 222 179 L 246 179" class="arrow" marker-end="url(#arr)"/>
+  <path d="M 446 179 L 470 179" class="arrow" marker-end="url(#arr)"/>
+  <path d="M 852 179 L 876 179" class="arrow" marker-end="url(#arr)"/>
+
+  <!-- ================= PANEL (b): STRUCTURED DUAL-GEAR ELASTIC CONSTRAINT MODEL (ZERO FAKE CURVES!) ================= -->
+  <rect x="16" y="328" width="1048" height="260" rx="6" class="panel"/>
+  <text x="36" y="356" class="panel-title">(b) 面向能力演进（RSI 进程）的双档位弹性约束模型（物理底线常驻 · 流程约束按需切换）</text>
+  <line x1="36" y1="368" x2="1044" y2="368" stroke="#E2E8F0" stroke-width="1"/>
+
+  <!-- Top Split: Two Elastic Operating Modes -->
+  <rect x="36" y="384" width="492" height="106" rx="5" class="mode-light"/>
+  <text x="52" y="406" class="box-title">档位 A：标准模式（默认轻约束）</text>
+  <rect x="378" y="391" width="136" height="20" rx="3" class="soft-pill"/>
+  <text x="446" y="405" text-anchor="middle" class="pill-b">适配强模型 · 前沿探索</text>
+  <text x="52" y="428" class="box-sub">• 保留自然四阶段主线与轻量 JSON 检查点，不强制逐节点审批与过程填表</text>
+  <text x="52" y="447" class="box-sub">• 随基座模型能力持续演进，减少流程 token 税，避免静态规则束缚探索上限</text>
+  <text x="52" y="466" class="box-sub">• 单会话高速连续试错，同时仍受底层物理不变量门禁严格保护</text>
+
+  <rect x="552" y="384" width="492" height="106" rx="5" class="mode-heavy"/>
+  <text x="568" y="406" class="box-title">档位 B：Autopilot 模式（可选强约束）</text>
+  <rect x="884" y="391" width="146" height="20" rx="3" class="amber-pill"/>
+  <text x="957" y="405" text-anchor="middle" class="pill-a">适配小模型 · 批量流水线</text>
+  <text x="568" y="428" class="box-sub">• 显式强制经过所有设计节点，提交完整任务/候选/结果结构化契约</text>
+  <text x="568" y="447" class="box-sub">• 启用搜索树依赖队列、独立并发 worktree 与程序化步数/预算控制账本</text>
+  <text x="568" y="466" class="box-sub">• 已验证对复杂长程任务有效，但 token 开销较高，因此严格按需装配</text>
+
+  <!-- Arrows down into shared invariant foundation -->
+  <path d="M 282 490 L 282 512" class="arrow" marker-end="url(#arr)"/>
+  <path d="M 798 490 L 798 512" class="arrow" marker-end="url(#arr)"/>
+
+  <!-- Shared Foundation Band: Always-On Physical Invariants -->
+  <rect x="36" y="512" width="1008" height="60" rx="5" class="base-band"/>
+  <text x="540" y="534" text-anchor="middle" class="box-title-w">常驻共享底层：物理真相与硬件可观测底线（不随模型强弱妥协，始终高价值）</text>
+  <text x="540" y="556" text-anchor="middle" class="box-sub-w">考卷指纹防漂移（异常降级）  ·  整网语义精度前置门禁  ·  公平配对计时与禁用回退校验  ·  离线 Roofline/Profile 归因  ·  可插拔知识库</text>
+
+  <!-- Caption -->
+  <text x="540" y="614" text-anchor="middle" class="caption">Figure 2. (a) 算子开发四阶段逻辑闭环与硬/软约束切分；(b) 双档位弹性约束结构——底层物理真实性与硬件观测底线恒定常驻，上层流程约束按模型能力与任务规模按需切换。</text>
+</svg>

@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 630" width="1080" height="630">
+  <defs>
+    <style>
+      .bg { fill: #FFFFFF; }
+      .panel { fill: #FFFFFF; stroke: #CBD5E1; stroke-width: 1.2; }
+      .stage-box { fill: #F4F8FC; stroke: #2B5B84; stroke-width: 1.35; }
+      .stage-iter { fill: #F2FAF7; stroke: #1F6E5C; stroke-width: 1.45; }
+      .sub-box { fill: #FFFFFF; stroke: #64748B; stroke-width: 1.1; }
+      .base-band { fill: #1E3A5F; stroke: #0F2744; stroke-width: 1.3; }
+      .mode-light { fill: #EDF4FB; stroke: #2B5B84; stroke-width: 1.35; }
+      .mode-heavy { fill: #FFFBF5; stroke: #B45309; stroke-width: 1.35; }
+      .gate-pill { fill: #1E3A5F; }
+      .soft-pill { fill: #E6F0F9; stroke: #8FAEC9; stroke-width: 1; }
+      .amber-pill { fill: #FAECD8; stroke: #D9A773; stroke-width: 1; }
+
+      .panel-title { font-family: 'Inter', 'DejaVu Sans', sans-serif; font-size: 13.5px; font-weight: 700; fill: #0F172A; }
+      .box-title { font-family: 'Inter', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 700; fill: #0F172A; }
+      .box-title-w { font-family: 'Inter', 'DejaVu Sans', sans-serif; font-size: 12.2px; font-weight: 700; fill: #FFFFFF; }
+      .box-sub { font-family: 'Inter', 'DejaVu Sans', sans-serif; font-size: 10.3px; fill: #475569; }
+      .box-sub-w { font-family: 'Inter', 'DejaVu Sans', sans-serif; font-size: 10.1px; fill: #DCE7F5; }
+      .pill-w { font-family: 'Inter', 'DejaVu Sans', sans-serif; font-size: 9.5px; font-weight: 700; fill: #FFFFFF; }
+      .pill-b { font-family: 'Inter', 'DejaVu Sans', sans-serif; font-size: 9.5px; font-weight: 700; fill: #1E3A5F; }
+      .pill-a { font-family: 'Inter', 'DejaVu Sans', sans-serif; font-size: 9.5px; font-weight: 700; fill: #9A3412; }
+      .caption { font-family: 'Inter', 'DejaVu Sans', sans-serif; font-size: 11px; fill: #475569; }
+      .arrow { stroke: #334155; stroke-width: 1.4; fill: none; }
+      .arrow-sage { stroke: #1F6E5C; stroke-width: 1.4; fill: none; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#334155"/>
+    </marker>
+    <marker id="arr-sage" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#1F6E5C"/>
+    </marker>
+  </defs>
+
+  <rect width="1080" height="630" class="bg"/>
+
+  <!-- ================= PANEL (a): FOUR-STAGE LIFECYCLE ================= -->
+  <rect x="16" y="16" width="1048" height="292" rx="6" class="panel"/>
+  <text x="36" y="44" class="panel-title">(a) Four-Stage Kernel Lifecycle and Hard/Soft Constraint Boundaries</text>
+  <rect x="742" y="28" width="136" height="20" rx="3" class="gate-pill"/>
+  <text x="810" y="42" text-anchor="middle" class="pill-w">Hard Invariant Gate</text>
+  <rect x="888" y="28" width="156" height="20" rx="3" class="soft-pill"/>
+  <text x="966" y="42" text-anchor="middle" class="pill-b">Agent Exploration Freedom</text>
+  <line x1="36" y1="56" x2="1044" y2="56" stroke="#E2E8F0" stroke-width="1"/>
+
+  <!-- Stage 1 -->
+  <rect x="36" y="76" width="186" height="206" rx="5" class="stage-box"/>
+  <text x="48" y="100" class="box-title">Stage 1 · Define</text>
+  <text x="48" y="118" class="box-sub">Task Contract</text>
+  <line x1="48" y1="128" x2="210" y2="128" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="48" y="148" class="box-sub">• Semantics &amp; dynamic shapes</text>
+  <text x="48" y="168" class="box-sub">• Tolerances &amp; timing scope</text>
+  <text x="48" y="188" class="box-sub">• Real-network buffer init</text>
+  <text x="48" y="218" class="box-title" style="font-size:10.8px;fill:#1E3A5F;">Output: spec.json</text>
+  <rect x="48" y="246" width="128" height="20" rx="3" class="soft-pill"/>
+  <text x="112" y="260" text-anchor="middle" class="pill-b">Light Spec · No Forms</text>
+
+  <!-- Stage 2 -->
+  <rect x="246" y="76" width="200" height="206" rx="5" class="stage-box"/>
+  <text x="258" y="100" class="box-title">Stage 2 · Freeze</text>
+  <text x="258" y="118" class="box-sub">Env Check &amp; Baseline</text>
+  <line x1="258" y1="128" x2="434" y2="128" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="258" y="148" class="box-sub">• Verify target toolchain</text>
+  <text x="258" y="168" class="box-sub">• Split exam vs. candidate</text>
+  <text x="258" y="188" class="box-sub">• Measure &amp; hash exam files</text>
+  <text x="258" y="218" class="box-title" style="font-size:10.8px;fill:#1E3A5F;">Output: baseline.json</text>
+  <rect x="258" y="246" width="136" height="20" rx="3" class="gate-pill"/>
+  <text x="326" y="260" text-anchor="middle" class="pill-w">SHA-256 Drift Guard</text>
+
+  <!-- Stage 3 -->
+  <rect x="470" y="76" width="382" height="206" rx="5" class="stage-iter"/>
+  <text x="484" y="100" class="box-title">Stage 3 · Iterate (Attribute ↔ Edit ↔ Eval)</text>
+  <rect x="744" y="84" width="96" height="20" rx="3" class="soft-pill"/>
+  <text x="792" y="98" text-anchor="middle" class="pill-b">Free Iteration</text>
+
+  <rect x="484" y="116" width="110" height="118" rx="4" class="sub-box"/>
+  <text x="539" y="136" text-anchor="middle" class="box-title" style="font-size:11.2px;">1. Anchor</text>
+  <text x="493" y="158" class="box-sub">roofline ceiling</text>
+  <text x="493" y="176" class="box-sub">kb prior traps</text>
+  <text x="493" y="194" class="box-sub">min hypothesis</text>
+
+  <rect x="610" y="116" width="118" height="118" rx="4" class="sub-box"/>
+  <text x="669" y="136" text-anchor="middle" class="box-title" style="font-size:11.2px;">2. Edit &amp; Bench</text>
+  <text x="620" y="158" class="box-sub">edit candidate</text>
+  <text x="620" y="176" class="box-sub">accuracy gate</text>
+  <text x="620" y="194" class="box-sub">paired AB/BA</text>
+  <text x="620" y="212" class="box-sub">auto-log best</text>
+
+  <rect x="744" y="116" width="96" height="118" rx="4" class="sub-box"/>
+  <text x="792" y="136" text-anchor="middle" class="box-title" style="font-size:11.2px;">3. Attribute</text>
+  <text x="752" y="158" class="box-sub">opt-in profile</text>
+  <text x="752" y="176" class="box-sub">offline parse</text>
+  <text x="752" y="194" class="box-sub">source line</text>
+
+  <path d="M 594 175 L 610 175" class="arrow-sage" marker-end="url(#arr-sage)"/>
+  <path d="M 728 175 L 744 175" class="arrow-sage" marker-end="url(#arr-sage)"/>
+  <path d="M 792 234 L 792 264 L 539 264 L 539 234" class="arrow-sage" marker-end="url(#arr-sage)"/>
+  <text x="666" y="256" text-anchor="middle" class="box-sub" style="font-size:9.8px;fill:#1F6E5C;font-weight:700;">Autonomous loop (iterate until target met)</text>
+
+  <!-- Stage 4 -->
+  <rect x="876" y="76" width="168" height="206" rx="5" class="stage-box"/>
+  <text x="888" y="100" class="box-title">Stage 4 · Deliver</text>
+  <text x="888" y="118" class="box-sub">Verify &amp; Distill</text>
+  <line x1="888" y1="128" x2="1032" y2="128" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="888" y="148" class="box-sub">• Full required suite</text>
+  <text x="888" y="168" class="box-sub">• Report slow cases</text>
+  <text x="888" y="188" class="box-sub">• Repro command</text>
+  <text x="888" y="208" class="box-sub">• Optional kb distill</text>
+  <rect x="888" y="246" width="130" height="20" rx="3" class="gate-pill"/>
+  <text x="953" y="260" text-anchor="middle" class="pill-w">Full Suite Verification</text>
+
+  <!-- Stage connectors -->
+  <path d="M 222 179 L 246 179" class="arrow" marker-end="url(#arr)"/>
+  <path d="M 446 179 L 470 179" class="arrow" marker-end="url(#arr)"/>
+  <path d="M 852 179 L 876 179" class="arrow" marker-end="url(#arr)"/>
+
+  <!-- ================= PANEL (b): STRUCTURED DUAL-GEAR ELASTIC CONSTRAINT MODEL ================= -->
+  <rect x="16" y="328" width="1048" height="260" rx="6" class="panel"/>
+  <text x="36" y="356" class="panel-title">(b) RSI-Aware Dual-Gear Elastic Constraint Model (Always-On Physical Base · Opt-In Flow Control)</text>
+  <line x1="36" y1="368" x2="1044" y2="368" stroke="#E2E8F0" stroke-width="1"/>
+
+  <!-- Mode A -->
+  <rect x="36" y="384" width="492" height="106" rx="5" class="mode-light"/>
+  <text x="52" y="406" class="box-title">Gear A: Standard Mode (Default Light)</text>
+  <rect x="348" y="391" width="166" height="20" rx="3" class="soft-pill"/>
+  <text x="431" y="405" text-anchor="middle" class="pill-b">Frontier Models · Exploration</text>
+  <text x="52" y="428" class="box-sub">• Keeps the natural 4-stage flow &amp; light JSON checkpoints without form overhead</text>
+  <text x="52" y="447" class="box-sub">• Scales with stronger foundation models by eliminating procedural token taxes</text>
+  <text x="52" y="466" class="box-sub">• Enables rapid single-session iteration under full physical invariant protection</text>
+
+  <!-- Mode B -->
+  <rect x="552" y="384" width="492" height="106" rx="5" class="mode-heavy"/>
+  <text x="568" y="406" class="box-title">Gear B: Autopilot Mode (Optional Strict)</text>
+  <rect x="862" y="391" width="168" height="20" rx="3" class="amber-pill"/>
+  <text x="946" y="405" text-anchor="middle" class="pill-a">Smaller Models · Batch Pipelines</text>
+  <text x="568" y="428" class="box-sub">• Enforces full-node traversal with explicit task, candidate, and result contracts</text>
+  <text x="568" y="447" class="box-sub">• Adds search-tree dependency queues, isolated worktrees, and budget ledgers</text>
+  <text x="568" y="466" class="box-sub">• Proven effective on long-horizon runs; strictly opt-in due to higher token cost</text>
+
+  <!-- Arrows down -->
+  <path d="M 282 490 L 282 512" class="arrow" marker-end="url(#arr)"/>
+  <path d="M 798 490 L 798 512" class="arrow" marker-end="url(#arr)"/>
+
+  <!-- Shared Foundation Band -->
+  <rect x="36" y="512" width="1008" height="60" rx="5" class="base-band"/>
+  <text x="540" y="534" text-anchor="middle" class="box-title-w">Always-On Shared Foundation: Physical Truth &amp; Hardware Observability (High Leverage Across Model Generations)</text>
+  <text x="540" y="556" text-anchor="middle" class="box-sub-w">Exam SHA-256 Drift Guard  ·  Network-Aligned Accuracy Gate  ·  Paired Timing &amp; Fallback Check  ·  Offline Roofline/Profile  ·  Pluggable KB</text>
+
+  <!-- Caption -->
+  <text x="540" y="614" text-anchor="middle" class="caption">Figure 2. (a) Natural four-stage kernel workflow with hard/soft boundaries; (b) dual-gear elastic constraints over an always-on physical invariant base.</text>
+</svg>

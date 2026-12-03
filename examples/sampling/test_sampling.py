@@ -1335,6 +1335,15 @@ def test_generated_checks_reject_an_integer_first_input(cls):
         cls()(*inputs)
 
 
+def _assert_same_storage(actual, expected):
+    """Compare exact bytes on CPU, including infinities, signed zeros and NaN payloads."""
+    assert actual.shape == expected.shape
+    assert actual.dtype == expected.dtype
+    actual_bytes = actual.detach().cpu().contiguous().view(torch.uint8)
+    expected_bytes = expected.detach().cpu().contiguous().view(torch.uint8)
+    torch.testing.assert_close(actual_bytes, expected_bytes, rtol=0, atol=0)
+
+
 @pytest.mark.parametrize("cls", list(_SMALL_CALLS), ids=lambda cls: cls.__name__)
 def test_probabilities_off_a_vector_boundary_give_the_aligned_result(cls):
     """Logits or probabilities starting one element past a 16-byte boundary sample as their
@@ -1349,12 +1358,15 @@ def test_probabilities_off_a_vector_boundary_give_the_aligned_result(cls):
         moved = torch.empty(
             inputs[i].numel() + 1, dtype=inputs[i].dtype, device=run_device()
         )
-        inputs[i] = moved[1:].copy_(inputs[i].reshape(-1)).view(inputs[i].shape)
+        shifted = moved[1:].copy_(inputs[i].reshape(-1)).view(inputs[i].shape)
+        _assert_same_storage(shifted, inputs[i])
+        inputs[i] = shifted
     got = cls()(*inputs)
     if isinstance(want, tuple):
-        assert all(map(torch.equal, got, want))
+        for actual, expected in zip(got, want, strict=True):
+            _assert_same_storage(actual, expected)
     else:
-        assert torch.equal(got, want)
+        _assert_same_storage(got, want)
 
 
 @pytest.mark.parametrize(

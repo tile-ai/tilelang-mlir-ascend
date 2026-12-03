@@ -1114,6 +1114,76 @@ def test_philox_uniforms_match_reference_bits(batch, draws):
         assert ((actual >= 0) & (actual < 1)).all()
 
 
+@pytest.mark.parametrize(
+    "batch, drafts, vocab",
+    [(33, 0, 64), (65536, 0, 64), (33, 0, 513), (33, 3, 513)],
+)
+def test_draw_stages_preserve_per_row_results(batch, drafts, vocab):
+    """Validate sums, acceptance and token writeback separately with poisoned outputs."""
+    if not npu_available():
+        pytest.skip("requires Ascend NPU")
+    from .chain_prepare import build_acceptance
+    from .draw_reduce import build_parts
+    from .draws import build_draw
+    from .radix_reduce import DRAW_STATE_LANES, TILE
+
+    rows = torch.arange(batch)
+    columns = torch.arange(vocab)
+    weights = ((rows[:, None] + columns) % 4).float()
+    draft = weights[:, None, :].repeat(1, max(drafts, 1), 1)
+    target = (2 * weights[:, None, :]).repeat(1, drafts + 1, 1)
+    ids = ((1 - rows % 4) % 4)[:, None].repeat(1, max(drafts, 1)).int()
+    expected_accepted = rows.remainder(drafts + 1).int()
+    if drafts:
+        rejected = expected_accepted < drafts
+        target[rows[rejected], expected_accepted[rejected], ids[rejected, 0]] = 0
+    uniform = torch.full((batch, drafts + 1), 0.25)
+    device = run_device()
+    draft_npu, target_npu, ids_npu, uniform_npu = [
+        x.to(device) for x in (draft, target, ids, uniform)
+    ]
+    accepted = torch.zeros((batch, DRAW_STATE_LANES), dtype=torch.int32, device=device)
+    if drafts:
+        accepted.fill_(12345)
+        build_acceptance(batch, drafts, vocab)(
+            draft_npu, ids_npu, target_npu, uniform_npu, accepted
+        )
+    assert torch.equal(accepted[:, 0].cpu(), expected_accepted)
+    expected_weights = target[rows, expected_accepted].clone()
+    if drafts:
+        expected_weights[rejected] = (
+            expected_weights[rejected]
+            - draft[rows[rejected], expected_accepted[rejected]]
+        ).clamp_min(0)
+    chunks = (vocab + TILE - 1) // TILE
+    expected_parts = torch.stack(
+        [
+            expected_weights[:, start : start + TILE].sum(-1)
+            for start in range(0, vocab, TILE)
+        ],
+        dim=1,
+    )
+    actual_weights = torch.full((batch, vocab), -12345.0, device=device)
+    parts = torch.full((batch, chunks, DRAW_STATE_LANES), -12345.0, device=device)
+    build_parts(batch, drafts, vocab, bool(drafts))(
+        draft_npu, target_npu, accepted, actual_weights, parts
+    )
+    assert torch.equal(actual_weights.cpu(), expected_weights)
+    assert torch.equal(parts[:, :, 0].cpu(), expected_parts)
+    expected = torch.full((batch, drafts + 1), -1, dtype=torch.int32)
+    for j in range(drafts):
+        retained = j < expected_accepted
+        expected[retained, j] = ids[retained, j]
+    expected[rows, expected_accepted] = _draw(expected_weights, uniform[:, -1])
+    tokens = torch.full(
+        (batch, drafts + 1, DRAW_STATE_LANES), 12345, dtype=torch.int32, device=device
+    )
+    build_draw(batch, drafts, vocab)(
+        actual_weights, parts, uniform_npu, ids_npu, accepted, tokens
+    )
+    assert torch.equal(tokens[:, :, 0].cpu(), expected)
+
+
 def test_sampling_from_probs():
     """Unnormalized rows with every fourth weight zero, drawn in 65536 identical rows."""
     n, vocab = 65536, 64

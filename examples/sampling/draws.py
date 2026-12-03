@@ -4,7 +4,7 @@ from functools import lru_cache
 
 import tilelang.language as T
 
-from .radix_reduce import TILE, compile_kernel
+from .radix_reduce import DRAW_STATE_LANES, TILE, compile_kernel
 
 
 @lru_cache(maxsize=128)
@@ -16,11 +16,11 @@ def build_draw(batch, drafts, vocab):
     @T.prim_func
     def main(
         Weights: T.Tensor((batch, vocab), "float32"),
-        Parts: T.Tensor((batch, chunks), "float32"),
+        Parts: T.Tensor((batch, chunks, DRAW_STATE_LANES), "float32"),
         Uniform: T.Tensor((batch, drafts + 1), "float32"),
         Ids: T.Tensor((batch, id_width), "int32"),
-        Accepted: T.Tensor((batch,), "int32"),
-        Tokens: T.Tensor((batch, drafts + 1), "int32"),
+        Accepted: T.Tensor((batch, DRAW_STATE_LANES), "int32"),
+        Tokens: T.Tensor((batch, drafts + 1, DRAW_STATE_LANES), "int32"),
     ):
         with T.Kernel(blocks, is_npu=True) as (pid, _):
             weights = T.alloc_ub((TILE,), "float32")
@@ -39,6 +39,7 @@ def build_draw(batch, drafts, vocab):
             point = T.alloc_ub((1,), "float32")
             chunk_id = T.alloc_ub((1,), "int32")
             last_chunk = T.alloc_ub((1,), "int32")
+            token = T.alloc_ub((DRAW_STATE_LANES,), "int32")
             T.vbrc(T.float32(0.0), zero)
             T.vbrc(T.cast(TILE, "int32"), sentinel)
             T.vbrc(T.cast(-1, "int32"), negative)
@@ -49,18 +50,21 @@ def build_draw(batch, drafts, vocab):
                 with T.If(row < batch), T.Then():
                     total[0] = T.float32(0)
                     for chunk in T.serial(chunks):
-                        total[0] = total[0] + Parts[row, chunk]
+                        total[0] = total[0] + Parts[row, chunk, 0]
                     point[0] = Uniform[row, drafts] * total[0]
                     chunk_id[0] = -1
                     last_chunk[0] = 0
                     for chunk in T.serial(chunks):
-                        with T.If(Parts[row, chunk] > 0.0), T.Then():
+                        with T.If(Parts[row, chunk, 0] > 0.0), T.Then():
                             last_chunk[0] = chunk
                             with T.If(chunk_id[0] < 0), T.Then():
-                                with T.If(point[0] < Parts[row, chunk]), T.Then():
-                                    chunk_id[0] = chunk
-                                with T.If(chunk_id[0] < 0), T.Then():
-                                    point[0] = point[0] - Parts[row, chunk]
+                                # Do not re-test chunk_id after mutating it: TIR
+                                # can reuse the enclosing chunk_id < 0 assumption.
+                                with T.If(point[0] < Parts[row, chunk, 0]):
+                                    with T.Then():
+                                        chunk_id[0] = chunk
+                                    with T.Else():
+                                        point[0] = point[0] - Parts[row, chunk, 0]
                     # Rounding can exhaust the total, especially for u near one.
                     # Fall back to the last positive chunk, never a trailing zero.
                     with T.If(chunk_id[0] < 0), T.Then():
@@ -86,10 +90,11 @@ def build_draw(batch, drafts, vocab):
                     with T.If(chosen[0] == TILE), T.Then():
                         chosen[0] = last_token[0]
                     for j in T.serial(drafts + 1):
-                        Tokens[row, j] = -1
-                        with T.If(j < Accepted[row]), T.Then():
-                            Tokens[row, j] = Ids[row, j]
-                        with T.If(j == Accepted[row]), T.Then():
-                            Tokens[row, j] = start + chosen[0]
+                        T.vbrc(T.int32(-1), token)
+                        with T.If(j < Accepted[row, 0]), T.Then():
+                            token[0] = Ids[row, j]
+                        with T.If(j == Accepted[row, 0]), T.Then():
+                            token[0] = start + chosen[0]
+                        T.copy(token, Tokens[row, j, :])
 
     return compile_kernel(main)

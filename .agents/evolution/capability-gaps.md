@@ -44,6 +44,31 @@ open ──(≥2 独立任务识别)──> recurring ──(提案产出)──
 
 ## Open
 
+### CG-2026-0027
+
+```yaml
+gap_id: CG-2026-0027
+layer: TileLangIR pass (tir.transform.Simplify)
+capability: Invalidate a conditional buffer-value assumption after that buffer is written.
+blocked_algo: Inverse-CDF selection subtracts the selected chunk mass and samples its first positive token instead of the requested point.
+evidence:
+  - CI run 47011514086 job 143933358671 passes all three Philox bitwise tests, then categorical sampling returns incorrect and out-of-range tokens. The trace alone does not isolate the damaged stage.
+  - A compiler-only probe of the draw condition under 8df0909 shows Simplify removing the second chunk_id[0] < 0 guard inside an enclosing identical guard, despite a preceding conditional write setting chunk_id[0] to the selected chunk.
+  - A lowered-TIR negative control with 33 rows of weights [0,1,2,3] repeated and u=0.25 returns token 1 for every row. Explicit if/else returns the reference token 17 for every row with identical inputs and aligned output storage.
+  - docs/Tilelang算子调试指南.md describes comparing TVM IR and MLIR to locate transformations. No mutable-buffer condition restriction is documented in docs/Tilelang.language/条件操作; the limitation is established by the before/after Simplify probe.
+workaround: >-
+  Use mutually exclusive branches on point < chunk_mass to either record the
+  selected chunk or subtract its mass. Do not re-test the mutated chunk_id within
+  the enclosing condition. No additional storage or launch. This fixes the
+  independently reproduced wrong-token path; device validation is pending.
+occurrences: 1
+tasks: [examples-migration-ci-20261203]
+toolchain_stamp: tilelang 8df0909; CANN 8.5.0 A3 CI; local compiler-only x64 wheel, no NPU
+status: open
+created_by: examples-migration-ci-20261203
+last_seen: examples-migration-ci-20261203
+```
+
 ### CG-2026-0026
 
 ```yaml
@@ -139,6 +164,7 @@ evidence:
   - CI run 46785152103 job 143136163062 passes the repeated cutoff and special-row Top-K regressions with aligned output slots, plus grouped GEMM.
   - The same run fails BF16 Min-P with large mask differences; its shared row-maximum producer still uses adjacent scalar float32 GM stores. Applying the same staging workaround there is a hypothesis pending device validation, not a confirmed diagnosis.
   - Run 46794476595 matches the first 32 maximum rows but returns zero for an all-negative-infinity tail row (CG-2026-0024). Aligned writeback alone is therefore insufficient; the BF16 Min-P case is not reached because pytest stops at that regression.
+  - Run 47011514086 passes Philox bitwise checks but fails categorical token bounds. Parts, Accepted and Tokens still use adjacent scalar GM stores. The same writeback hazard is suspected, not proven by this trace; CG-2026-0027 independently explains another wrong-token path. Apply aligned slots to these three outputs and add stage-specific sum, acceptance and token assertions for device diagnosis.
 workaround: >-
   Materialize every cutoff via T.copy from a four-element UB buffer into a separate
   32-byte row slot. Consumers read lane zero. Cost is 24 additional scratch bytes
@@ -147,6 +173,10 @@ workaround: >-
   update both Min-P and Top-P consumers. Add repeated maximum checks, including
   NaN/infinity propagation, a 33-row loop tail and the failing BF16 manifest shape;
   maximum validation is pending. The original six/33-row cutoff checks remain.
+  Draw state now uses eight-lane float32/int32 slots, adding 28 bytes per partial
+  sum, acceptance count and output token; compact public outputs are materialized
+  from lane zero. Twelve compiler probes contain no scalar GM store, and 22 TIR
+  stage checks pass; draw-stage device validation remains pending.
 occurrences: 1
 tasks: [examples-migration-ci-20261201]
 toolchain_stamp: tilelang 8c922e4; CANN 8.5.0 A3 CI; no local NPU

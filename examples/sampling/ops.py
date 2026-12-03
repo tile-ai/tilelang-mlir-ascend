@@ -156,15 +156,17 @@ def _uniforms(x, seed, offset, draws):
 def _draw(draft, ids, target, uniform, accepted, chain):
     from .draw_reduce import build_parts
     from .draws import build_draw
-    from .radix_reduce import TILE
+    from .radix_reduce import DRAW_STATE_LANES, TILE
 
     batch, draws, vocab = target.shape
     weights = _empty(target, (batch, vocab), torch.float32)
-    parts = _empty(target, (batch, (vocab + TILE - 1) // TILE), torch.float32)
-    tokens = _empty(target, (batch, draws), torch.int32)
+    parts = _empty(
+        target, (batch, (vocab + TILE - 1) // TILE, DRAW_STATE_LANES), torch.float32
+    )
+    tokens = _empty(target, (batch, draws, DRAW_STATE_LANES), torch.int32)
     build_parts(batch, draws - 1, vocab, chain)(draft, target, accepted, weights, parts)
     build_draw(batch, draws - 1, vocab)(weights, parts, uniform, ids, accepted, tokens)
-    return tokens
+    return tokens[:, :, 0].contiguous()
 
 
 class SamplingFromProbsFwdOp:
@@ -176,7 +178,11 @@ class SamplingFromProbsFwdOp:
             return _empty(probs, (0,), torch.int32)
         x = _aligned(probs)
         uniform = _uniforms(x, seed, offset, 1)
-        accepted = torch.zeros(batch, dtype=torch.int32, device=x.device)
+        from .radix_reduce import DRAW_STATE_LANES
+
+        accepted = torch.zeros(
+            (batch, DRAW_STATE_LANES), dtype=torch.int32, device=x.device
+        )
         ids = _empty(x, (batch, 1), torch.int32)
         target = x.view(batch, 1, vocab)
         return _draw(target, ids, target, uniform, accepted, False).view(batch)
@@ -214,9 +220,13 @@ class ChainSpeculativeSamplingFwdOp:
                 batch, dtype=torch.int32, device=draft_probs.device
             )
         from .chain_prepare import build_acceptance
+        from .radix_reduce import DRAW_STATE_LANES
 
         draft, ids, target = map(_aligned, (draft_probs, draft_token_ids, target_probs))
         uniform = _uniforms(draft, seed, offset, drafts + 1)
-        accepted = _empty(draft, (batch,), torch.int32)
+        accepted = _empty(draft, (batch, DRAW_STATE_LANES), torch.int32)
         build_acceptance(batch, drafts, vocab)(draft, ids, target, uniform, accepted)
-        return _draw(draft, ids, target, uniform, accepted, True), accepted
+        return (
+            _draw(draft, ids, target, uniform, accepted, True),
+            accepted[:, 0].contiguous(),
+        )

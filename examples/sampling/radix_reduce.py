@@ -7,6 +7,7 @@ import tilelang
 import tilelang.language as T
 
 TILE = 512
+DRAW_STATE_LANES = 8  # Separate 32-byte slots for float32/int32 draw state.
 CUTOFF_LANES = 4  # One 32-byte output slot per row/core.
 
 

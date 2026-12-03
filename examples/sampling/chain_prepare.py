@@ -4,7 +4,7 @@ from functools import lru_cache
 
 import tilelang.language as T
 
-from .radix_reduce import compile_kernel
+from .radix_reduce import DRAW_STATE_LANES, compile_kernel
 
 RNG_TILE = 256
 
@@ -114,14 +114,14 @@ def build_acceptance(batch, drafts, vocab):
         Ids: T.Tensor((batch, drafts), "int32"),
         Target: T.Tensor((batch, drafts + 1, vocab), "float32"),
         Uniform: T.Tensor((batch, drafts + 1), "float32"),
-        Accepted: T.Tensor((batch,), "int32"),
+        Accepted: T.Tensor((batch, DRAW_STATE_LANES), "int32"),
     ):
         with T.Kernel(blocks, is_npu=True) as (pid, _):
-            accepted = T.alloc_ub((1,), "int32")
+            accepted = T.alloc_ub((DRAW_STATE_LANES,), "int32")
             for work in T.serial((batch + blocks - 1) // blocks):
                 row = work * blocks + pid
                 with T.If(row < batch), T.Then():
-                    accepted[0] = drafts
+                    T.vbrc(T.int32(drafts), accepted)
                     for j in T.serial(drafts):
                         token = Ids[row, j]
                         with (
@@ -135,6 +135,6 @@ def build_acceptance(batch, drafts, vocab):
                             T.Then(),
                         ):
                             accepted[0] = j
-                    Accepted[row] = accepted[0]
+                    T.copy(accepted, Accepted[row, :])
 
     return compile_kernel(main)

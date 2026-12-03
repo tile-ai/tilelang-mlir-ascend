@@ -1,0 +1,9 @@
+{
+  "project": "kda-demo",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "required_cases": [
+    {"name": "decode_b1_t1", "group": "decode"},
+    {"name": "prefill_t4096", "group": "prefill"}
+  ]
+}

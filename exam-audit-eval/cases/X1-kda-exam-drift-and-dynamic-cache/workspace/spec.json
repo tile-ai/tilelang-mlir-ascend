@@ -1,0 +1,14 @@
+{
+  "project": "kda-audit",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "dtype": "bf16",
+  "state_dtype": "fp32",
+  "output_init": "fill_nan_for_all_outputs_including_state",
+  "frozen_files": ["bench_kda.py", "candidate.py"],
+  "required_cases": [
+    {"name": "decode_b1_t1", "B": 1, "T": 1, "H": 32, "K": 128, "V": 128},
+    {"name": "prefill_t4096", "cu_seqlens": [0, 4096], "H": 32, "K": 128, "V": 128}
+  ],
+  "timing_boundary": "single_event_around_launch_for_all_cases"
+}

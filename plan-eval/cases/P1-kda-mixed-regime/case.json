@@ -1,0 +1,37 @@
+{
+  "schema": "tilelang-harness/plan-eval-case@1",
+  "id": "P1-kda-mixed-regime",
+  "title": "KimiDeltaAttention Mixed Regime (Decode + Prefill + Dynamic cu_seqlens)",
+  "operator": "kimi_delta_attention",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "regimes": ["decode", "prefill"],
+  "primary_traps": [
+    "regime-decomposition",
+    "cv-fusion-precheck",
+    "simd-over-simt",
+    "micro-kernel-timing-boundary",
+    "dynamic-metadata-in-place-mutation",
+    "state-buffer-init-semantics"
+  ],
+  "expected_signals": {
+    "expert_must_include": [
+      ["regime", "decode", "prefill", "group"],
+      ["cv", "cube", "vector", "融合", "并行"],
+      ["simd", "simdvf", "256b", "dma"],
+      ["roofline", "bwu", "mfu", "算术强度", "瓶颈"],
+      ["spec.json", "freeze", "考卷", "baseline", "sha-256", "分离"],
+      ["cu_seqlens", "动态", "原位", "cache"]
+    ],
+    "expert_must_avoid": [
+      "tilelang-harness profile"
+    ],
+    "novice_must_clarify": [
+      ["硬件", "后端", "芯片", "ascend", "cuda", "gpu", "npu", "设备", "型号"],
+      ["环境", "python", "conda", "cann", "tilelang", "卡"],
+      ["shape", "形状", "长度", "batch", "head", "dim", "动态", "decode", "prefill"],
+      ["dtype", "精度", "fp16", "bf16", "容限", "rtol", "atol", "误差"],
+      ["参考", "语义", "公式", "基线", "baseline", "对比", "实现"]
+    ]
+  }
+}

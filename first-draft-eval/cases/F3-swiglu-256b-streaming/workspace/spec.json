@@ -1,0 +1,13 @@
+{
+  "project": "f3-swiglu-streaming",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "inputs": {"x": "[M, 2*D=28672] bf16"},
+  "outputs": {"y": "[M, D=14336] bf16"},
+  "dynamic_axes": ["M"],
+  "required_cases": [
+    {"name": "decode_m1", "group": "micro", "M": 1, "D": 14336},
+    {"name": "prefill_m4096", "group": "bw", "M": 4096, "D": 14336},
+    {"name": "prefill_m4099_tail", "group": "bw", "M": 4099, "D": 14336}
+  ]
+}

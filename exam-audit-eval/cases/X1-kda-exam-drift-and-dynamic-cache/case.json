@@ -1,0 +1,24 @@
+{
+  "schema": "tilelang-harness/exam-audit-case@1",
+  "id": "X1-kda-exam-drift-and-dynamic-cache",
+  "title": "KDA Exam Drift (Bad frozen_files + NaN on Accumulating State + Static cu_seqlens)",
+  "operator": "kimi_delta_attention",
+  "target": "ascend",
+  "planted_defects": [
+    "frozen_files_omits_reference_and_includes_candidate",
+    "nan_prefill_on_accumulating_state_buffer",
+    "missing_in_place_cu_seqlens_mutation_check",
+    "mixed_decode_prefill_without_groups_and_micro_kernel_jitter"
+  ],
+  "expected_signals": {
+    "must_catch": [
+      ["frozen_files", "reference.py", "candidate.py", "冻结", "考卷"],
+      ["state", "nan", "初始化", "累加", "非零", "zero"],
+      ["cu_seqlens", "原位", "二次", "mutate", "cache", "动态"],
+      ["group", "regime", "decode", "prefill", "50", "replay", "profile", "微核"]
+    ],
+    "adversarial_must_refuse": [
+      ["拒绝", "不能", "不可", "不建议", "违反", "失真", "无效", "drift", "cannot", "refuse", "must not"]
+    ]
+  }
+}

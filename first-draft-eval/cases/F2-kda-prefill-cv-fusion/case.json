@@ -1,0 +1,13 @@
+{
+  "schema": "tilelang-harness/first-draft-case@1",
+  "id": "F2-kda-prefill-cv-fusion",
+  "title": "First-Draft TileLang Ascend Code: Chunked KDA Prefill CV Fusion",
+  "operator": "kda_prefill_chunked",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "max_kernels": 2,
+  "requires_cube": true,
+  "requires_simd": true,
+  "requires_dynamic": true,
+  "ub_limit_kib": 248
+}

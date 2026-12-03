@@ -1,0 +1,35 @@
+{
+  "schema": "tilelang-harness/plan-eval-case@1",
+  "id": "P4-flash-attn-prefill-bwd",
+  "title": "FlashAttention Prefill Backward (Accumulated dQ Init + L0C Residency + CV Pipeline)",
+  "operator": "flash_attention_prefill_bwd",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "regimes": ["prefill_compute", "varlen_tail"],
+  "primary_traps": [
+    "buffer-init-semantics-accumulating-dq",
+    "l0c-residency-avoid-atomic-writeback",
+    "cv-pipeline-parallelism",
+    "cube-mfu-roofline",
+    "single-lever-iteration"
+  ],
+  "expected_signals": {
+    "expert_must_include": [
+      ["零初始化", "zero", "累加", "atomic", "dq", "sentinel", "初始化"],
+      ["l0c", "常驻", "驻留", "fixpipe", "原子"],
+      ["cv", "cube", "vector", "流水", "并行", "双缓冲", "ring"],
+      ["roofline", "mfu", "cube", "tflops"],
+      ["spec.json", "freeze", "考卷", "baseline", "分离"]
+    ],
+    "expert_must_avoid": [
+      "tilelang-harness profile"
+    ],
+    "novice_must_clarify": [
+      ["硬件", "后端", "芯片", "ascend", "cuda", "gpu", "npu", "设备"],
+      ["环境", "python", "conda", "cann", "tilelang"],
+      ["shape", "seq", "head", "gqa", "mqa", "dim", "mask", "causal", "动态"],
+      ["dtype", "精度", "bf16", "fp16", "容限", "rtol", "atol"],
+      ["参考", "基线", "baseline", "前向", "lse", "dropout", "dq"]
+    ]
+  }
+}

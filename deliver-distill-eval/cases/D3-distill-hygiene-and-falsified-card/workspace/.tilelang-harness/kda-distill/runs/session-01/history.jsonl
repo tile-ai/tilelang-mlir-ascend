@@ -1,0 +1,2 @@
+{"run_id": "r01", "status": "falsified", "official_comparison": true, "median_ms": 0.0497, "hypothesis": "Implement KDA decode state update with SimtVF scalar loop", "evidence": "AIV_Scalar_Ratio=0.91, 49.7 us (only 2.1% nominal HBM BW)"}
+{"run_id": "r02", "status": "verified", "official_comparison": true, "promoted_to_best": true, "median_ms": 0.00433, "speedup": 11.48, "hypothesis": "Rewrite state update with DMA + 256B SimdVF double-buffered tiles (UB <= 248 KiB)", "evidence": "4.33 us (~49% nominal HBM BW), accuracy passed all required cases"}

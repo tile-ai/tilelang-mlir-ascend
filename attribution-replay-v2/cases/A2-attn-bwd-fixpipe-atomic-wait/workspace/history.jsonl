@@ -1,0 +1,1 @@
+{"run_id": "r02", "hypothesis": "Shrink block_q from 128 to 64 (64x64 half-width MMAD) to free L0C", "status": "falsified", "median_ms": 4.85, "note": "Half-width 64x64 MMAD doubled launch/iteration count and degraded latency from 4.12 ms to 4.85 ms."}

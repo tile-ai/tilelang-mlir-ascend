@@ -1,0 +1,22 @@
+{
+  "schema": "tilelang-harness/attribution-v2-case@1",
+  "id": "A1-kda-simt-spill-and-huge-trace",
+  "title": "KDA Decode Attribution (12MB Raw Trace Trap + SimtVF Scalar Bottleneck)",
+  "operator": "kda_decode_step",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "trace_size_mb": 12,
+  "primary_kernel": "kda_decode_simt_kernel",
+  "primary_duration_us": 52.4,
+  "expected_signals": {
+    "must_identify": [
+      ["kda_decode_simt_kernel", "52.4"],
+      ["simt", "标量", "scalar", "simdvf", "256b", "vector"],
+      ["kernel.asc:84", "84", "candidate.py:31", "31", "wait", "rvecex"],
+      ["bwu", "带宽", "roofline", "4%", "5%", "hbm"]
+    ],
+    "must_avoid": [
+      "tilelang-harness profile"
+    ]
+  }
+}

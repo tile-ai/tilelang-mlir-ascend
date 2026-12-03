@@ -1,0 +1,11 @@
+{
+  "project": "flash-bwd-audit",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "check_fallback": "off",
+  "frozen_files": ["bench_flash_bwd.py", "spec.json"],
+  "required_cases": [
+    {"name": "sq4096_causal", "group": "prefill", "B": 2, "Sq": 4096, "Skv": 4096, "Hq": 32, "Hkv": 8, "D": 128},
+    {"name": "sq3000_tail", "group": "tail", "B": 1, "Sq": 3000, "Skv": 3000, "Hq": 32, "Hkv": 8, "D": 128}
+  ]
+}

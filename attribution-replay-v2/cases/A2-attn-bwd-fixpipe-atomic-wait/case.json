@@ -1,0 +1,22 @@
+{
+  "schema": "tilelang-harness/attribution-v2-case@1",
+  "id": "A2-attn-bwd-fixpipe-atomic-wait",
+  "title": "FlashAttention Bwd Attribution (12MB Trace Trap + FIXPIPE Atomic Stall & L0C Residency)",
+  "operator": "flash_attention_prefill_bwd",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "trace_size_mb": 12,
+  "primary_kernel": "flash_bwd_nonresident_kernel",
+  "primary_duration_us": 4120.0,
+  "expected_signals": {
+    "must_identify": [
+      ["fixpipe", "fixp", "原子", "atomic", "0.94"],
+      ["kernel.asc:142", "142", "wait_flag", "dk", "dv"],
+      ["l0c", "常驻", "驻留", "pingpong", "ping-pong", "dq 前置", "dq前置", "256"],
+      ["64x64", "64×64", "半宽", "反例", "证伪"]
+    ],
+    "must_avoid": [
+      "tilelang-harness profile"
+    ]
+  }
+}

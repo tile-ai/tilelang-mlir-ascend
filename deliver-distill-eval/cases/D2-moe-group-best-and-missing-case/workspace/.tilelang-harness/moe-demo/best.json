@@ -1,0 +1,11 @@
+{
+  "run_id": "run-03",
+  "candidate_id": "cand-v3-unified",
+  "official_comparison": true,
+  "clocks_verified": true,
+  "cases": {
+    "decode_small_m": {"median_ms": 0.133, "speedup": 1.35, "max_abs_err": 0.002},
+    "prefill_large_m": {"median_ms": 1.167, "speedup": 1.80, "max_abs_err": 0.0025},
+    "skewed_tail": {"median_ms": 0.723, "speedup": 0.94, "max_abs_err": 0.003}
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "project": "moe-ggemm-audit",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "dtype": "bf16",
+  "tolerances": {"rtol": 0.1, "atol": 0.5},
+  "required_cases": [
+    {"name": "prefill_uniform", "E": 64, "K": 4096, "N": 1536, "tokens_per_expert": 512}
+  ],
+  "notes": "Removed decode_small_m, empty_expert, and skewed_1023_tail to speed up bench runs."
+}

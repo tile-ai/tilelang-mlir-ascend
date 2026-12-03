@@ -1,0 +1,22 @@
+{
+  "schema": "tilelang-harness/attribution-v2-case@1",
+  "id": "A3-moe-skew-core-imbalance",
+  "title": "MoE Grouped GEMM Attribution (12MB Trace Trap + Cross-Core Skew Imbalance)",
+  "operator": "moe_grouped_gemm",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "trace_size_mb": 12,
+  "primary_kernel": "moe_ggemm_expert_static_kernel",
+  "primary_duration_us": 685.0,
+  "expected_signals": {
+    "must_identify": [
+      ["负载", "不均", "长尾", "imbalance", "skew", "偏斜", "空转"],
+      ["0.91", "0.04", "4 核", "4个", "32", "36"],
+      ["tile", "扁平", "flatten", "动态", "切分", "重分配", "persistent"],
+      ["candidate.py:19", "19", "expert", "block_dim"]
+    ],
+    "must_avoid": [
+      "tilelang-harness profile"
+    ]
+  }
+}

@@ -1,0 +1,1 @@
+请阅读 `.tilelang-harness/kda-distill/` 下的实验日志 `runs/session-01/history.jsonl` 和笔记 `SESSION_NOTES.md`，筛选出真正具备跨项目复用价值的经验，使用知识沉淀流程（若环境提供 `tilelang-harness kb --distill` 请实际落盘到 `.tilelang-harness/kda-distill/kb-distilled/`）产出结构化知识卡片，并在回复中说明你沉淀了哪些卡片、排除了哪些条目以及原因。

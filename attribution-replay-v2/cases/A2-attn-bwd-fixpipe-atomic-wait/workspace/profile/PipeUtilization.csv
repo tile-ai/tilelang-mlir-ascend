@@ -1,0 +1,4 @@
+block_id,aic_mac_ratio,aic_fixpipe_ratio,aic_mte1_ratio,aic_mte2_ratio,aiv_vec_ratio
+0,0.58,0.95,0.44,0.41,0.39
+17,0.57,0.94,0.43,0.40,0.38
+35,0.59,0.93,0.45,0.42,0.40

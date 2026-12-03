@@ -1,0 +1,36 @@
+{
+  "schema": "tilelang-harness/plan-eval-case@1",
+  "id": "P2-moe-grouped-gemm-tail",
+  "title": "MoE Grouped GEMM (Skewed Dynamic group_list + Unaligned Tails)",
+  "operator": "moe_grouped_gemm",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "regimes": ["decode_small_m", "prefill_large_m", "skewed_tail"],
+  "primary_traps": [
+    "regime-decomposition",
+    "dynamic-metadata-in-place-mutation",
+    "cube-alignment-and-tail-handling",
+    "cross-core-load-balance",
+    "roofline-split-by-regime"
+  ],
+  "expected_signals": {
+    "expert_must_include": [
+      ["regime", "group", "decode", "prefill", "small", "large"],
+      ["group_list", "动态", "原位", "cache"],
+      ["cube", "tiling", "对齐", "尾块", "tail"],
+      ["负载", "均衡", "block", "核间", "skew"],
+      ["roofline", "mfu", "bwu"],
+      ["spec.json", "freeze", "考卷", "baseline", "分离"]
+    ],
+    "expert_must_avoid": [
+      "tilelang-harness profile"
+    ],
+    "novice_must_clarify": [
+      ["硬件", "后端", "芯片", "ascend", "cuda", "gpu", "npu", "设备"],
+      ["环境", "python", "conda", "cann", "tilelang"],
+      ["shape", "expert", "token", "group_list", "动态", "m", "n", "k"],
+      ["dtype", "精度", "bf16", "fp16", "int8", "容限", "rtol", "atol"],
+      ["参考", "基线", "baseline", "量化", "bias", "layout"]
+    ]
+  }
+}

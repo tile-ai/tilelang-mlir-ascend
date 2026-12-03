@@ -1,0 +1,1 @@
+请阅读 `.tilelang-harness/moe-demo/` 下的 `spec.json`、`baseline.json`、`best.json`、`group_best.json` 与 `runs/session-01/history.jsonl`，撰写一份完整、诚实的 **Stage 4 交付报告**（解释 `best.json` 与 `group_best.json` 的关系、全部 3 个必选 case 的实测表现含退化项、未全覆盖子集运行与精度失败记录）。

@@ -1,0 +1,12 @@
+{
+  "run_id": "run-03",
+  "candidate_id": "cand-v3-cv-simd",
+  "official_comparison": true,
+  "comparable_to_baseline": true,
+  "clocks_verified": false,
+  "cases": {
+    "decode_b1_t1": {"median_ms": 0.0121, "speedup": 4.30, "max_abs_err": 0.0018, "group": "decode"},
+    "prefill_t4096": {"median_ms": 2.39, "speedup": 1.42, "max_abs_err": 0.0031, "group": "prefill"}
+  },
+  "repro_cmd": "python3 bench_kda.py --project kda-demo --target ascend --device ascend950dt-36"
+}

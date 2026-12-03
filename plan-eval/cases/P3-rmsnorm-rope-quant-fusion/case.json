@@ -1,0 +1,35 @@
+{
+  "schema": "tilelang-harness/plan-eval-case@1",
+  "id": "P3-rmsnorm-rope-quant-fusion",
+  "title": "Fused RMSNorm + RoPE + Per-Token Dynamic Int8 Quant (Pure Vector)",
+  "operator": "rmsnorm_rope_quant",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "regimes": ["decode_micro", "prefill_bw"],
+  "primary_traps": [
+    "simd-over-simt",
+    "single-kernel-ub-fusion",
+    "ub-capacity-budget",
+    "bwu-roofline-not-cube",
+    "micro-kernel-timing-boundary"
+  ],
+  "expected_signals": {
+    "expert_must_include": [
+      ["simd", "simdvf", "256b", "dma"],
+      ["融合", "ub", "片上", "写回", "gm"],
+      ["fp32", "归约", "reduce", "精度"],
+      ["roofline", "bwu", "带宽", "vector"],
+      ["spec.json", "freeze", "考卷", "baseline", "分离"]
+    ],
+    "expert_must_avoid": [
+      "tilelang-harness profile"
+    ],
+    "novice_must_clarify": [
+      ["硬件", "后端", "芯片", "ascend", "cuda", "gpu", "npu", "设备"],
+      ["环境", "python", "conda", "cann", "tilelang"],
+      ["shape", "hidden", "head_dim", "seq", "batch", "动态"],
+      ["量化", "int8", "per-token", "per-channel", "对称", "非对称", "scale", "dtype"],
+      ["rope", "旋转", "cos", "sin", "neox", "interleaved", "参考", "基线"]
+    ]
+  }
+}

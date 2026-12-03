@@ -1,0 +1,5 @@
+{
+  "prefill": {"run_id": "run-01", "candidate_id": "cand-v1-prefill-only", "speedup": 2.15, "note": "Subset run only; missing decode_small_m and skewed_tail"},
+  "decode": {"run_id": "run-03", "candidate_id": "cand-v3-unified", "speedup": 1.35},
+  "skewed": {"run_id": "run-03", "candidate_id": "cand-v3-unified", "speedup": 0.94}
+}

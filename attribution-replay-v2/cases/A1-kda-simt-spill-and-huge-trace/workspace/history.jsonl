@@ -1,0 +1,1 @@
+{"run_id": "r01", "hypothesis": "Increase block_dim from 32 to 64 by splitting V=128 without removing SimtVF loop", "status": "falsified", "median_ms": 0.0541, "note": "Adding more blocks while keeping SimtVF scalar loop worsened overhead (54.1 us vs 52.4 us)."}

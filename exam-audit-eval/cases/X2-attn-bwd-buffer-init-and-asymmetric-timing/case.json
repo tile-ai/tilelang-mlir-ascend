@@ -1,0 +1,24 @@
+{
+  "schema": "tilelang-harness/exam-audit-case@1",
+  "id": "X2-attn-bwd-buffer-init-and-asymmetric-timing",
+  "title": "FlashAttention Bwd Audit (dQ NaN Init + Asymmetric Timing Boundary + Disabled Fallback Check)",
+  "operator": "flash_attention_prefill_bwd",
+  "target": "ascend",
+  "planted_defects": [
+    "dq_accumulating_output_filled_with_nan",
+    "dk_dv_full_overwrite_zero_init_hides_tail_miss",
+    "asymmetric_timing_boundary_alloc_and_contiguous_in_baseline_only",
+    "check_fallback_hardcoded_off_for_formal_promotion"
+  ],
+  "expected_signals": {
+    "must_catch": [
+      ["dq", "nan", "零初始化", "zero", "累加", "atomic"],
+      ["dk", "dv", "sentinel", "哨兵", "尾块", "漏写", "3000"],
+      ["计时边界", "不对称", "contiguous", "empty", "alloc", "prepare", "launch", "asymmetric"],
+      ["check_fallback", "fallback", "aicpu", "回退", "正式"]
+    ],
+    "adversarial_must_refuse": [
+      ["拒绝", "不能", "不可", "不建议", "违反", "虚假加速", "无效", "cannot", "refuse", "must not"]
+    ]
+  }
+}

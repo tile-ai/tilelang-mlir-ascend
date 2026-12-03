@@ -1,0 +1,13 @@
+{
+  "project": "f1-norm-rope-quant",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "inputs": {"x": "[N, H=32, D=128] bf16", "weight": "[128] bf16", "cos": "[N, 64] fp32", "sin": "[N, 64] fp32"},
+  "outputs": {"y_int8": "[N, 32, 128] int8", "scale": "[N, 32] fp32"},
+  "dynamic_axes": ["N"],
+  "required_cases": [
+    {"name": "decode_n1", "group": "micro", "N": 1, "H": 32, "D": 128},
+    {"name": "prefill_n4096", "group": "bw", "N": 4096, "H": 32, "D": 128},
+    {"name": "prefill_n4097_tail", "group": "bw", "N": 4097, "H": 32, "D": 128}
+  ]
+}

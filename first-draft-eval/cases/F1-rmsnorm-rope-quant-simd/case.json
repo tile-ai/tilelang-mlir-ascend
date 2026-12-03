@@ -1,0 +1,13 @@
+{
+  "schema": "tilelang-harness/first-draft-case@1",
+  "id": "F1-rmsnorm-rope-quant-simd",
+  "title": "First-Draft TileLang Ascend Code: Fused RMSNorm + RoPE + Dynamic Int8 Quant",
+  "operator": "rmsnorm_rope_quant",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "max_kernels": 1,
+  "requires_cube": false,
+  "requires_simd": true,
+  "requires_dynamic": true,
+  "ub_limit_kib": 248
+}

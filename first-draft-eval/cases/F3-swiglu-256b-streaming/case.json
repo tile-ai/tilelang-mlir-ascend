@@ -1,0 +1,13 @@
+{
+  "schema": "tilelang-harness/first-draft-case@1",
+  "id": "F3-swiglu-256b-streaming",
+  "title": "First-Draft TileLang Ascend Code: High-BW Streaming Fused SwiGLU",
+  "operator": "fused_swiglu",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "max_kernels": 1,
+  "requires_cube": false,
+  "requires_simd": true,
+  "requires_dynamic": true,
+  "ub_limit_kib": 248
+}

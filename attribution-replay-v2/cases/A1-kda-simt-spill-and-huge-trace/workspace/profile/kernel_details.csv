@@ -1,0 +1,3 @@
+Name,Type,Duration(us),Block Dim,AIC_MAC_Ratio,AIV_Vec_Ratio,AIV_Scalar_Ratio,AIV_MTE2_Ratio
+kda_decode_simt_kernel,AI_VECTOR_CORE,52.40,32,0.00,0.06,0.89,0.09
+sdma_copy_sync,SDMA_SQE,1.12,1,0.00,0.00,0.00,0.00

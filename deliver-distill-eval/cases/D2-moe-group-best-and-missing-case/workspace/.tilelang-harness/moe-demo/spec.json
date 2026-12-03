@@ -1,0 +1,10 @@
+{
+  "project": "moe-demo",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "required_cases": [
+    {"name": "decode_small_m", "group": "decode"},
+    {"name": "prefill_large_m", "group": "prefill"},
+    {"name": "skewed_tail", "group": "skewed"}
+  ]
+}

@@ -1,0 +1,1 @@
+{"run_id": "r01", "hypothesis": "Tune single-core GEMM tile from 128x128 to 128x256 while keeping per-expert static core assignment", "status": "falsified", "median_ms": 0.679, "note": "Cores 0..3 were already at 0.91 aic_mac_ratio; single-core tile tuning gave <1% gain while 32 cores stayed idle."}

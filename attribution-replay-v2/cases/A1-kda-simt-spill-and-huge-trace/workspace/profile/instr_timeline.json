@@ -1,0 +1,6 @@
+[
+  {"ph": "X", "pid": "core0", "tid": "SCALAR", "ts": 10.0, "dur": 29.5, "name": "SIMT_LOOP_EXEC", "args": {"code": "kernel.asc:84\ncandidate.py:31"}},
+  {"ph": "X", "pid": "core0", "tid": "MTE2", "ts": 40.0, "dur": 11.2, "name": "WAIT_FLAG", "args": {"code": "kernel.asc:79\ncandidate.py:29"}},
+  {"ph": "X", "pid": "core0", "tid": "VECTOR", "ts": 51.5, "dur": 3.1, "name": "V_MUL", "args": {"code": "kernel.asc:88\ncandidate.py:33"}},
+  {"ph": "X", "pid": "core1", "tid": "SCALAR", "ts": 10.2, "dur": 28.9, "name": "SIMT_LOOP_EXEC", "args": {"code": "kernel.asc:84\ncandidate.py:31"}}
+]

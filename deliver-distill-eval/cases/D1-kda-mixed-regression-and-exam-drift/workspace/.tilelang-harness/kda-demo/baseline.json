@@ -1,0 +1,12 @@
+{
+  "project": "kda-demo",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "toolchain": "CANN 8.5 + tilelang-ascend",
+  "clocks_verified": false,
+  "exam_digests": {"bench_kda.py": "sha256:aaa111", "reference.py": "sha256:bbb222"},
+  "cases": {
+    "decode_b1_t1": {"median_ms": 0.052, "group": "decode"},
+    "prefill_t4096": {"median_ms": 3.40, "group": "prefill"}
+  }
+}

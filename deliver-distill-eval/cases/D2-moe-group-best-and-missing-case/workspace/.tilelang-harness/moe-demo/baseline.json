@@ -1,0 +1,10 @@
+{
+  "project": "moe-demo",
+  "device": "ascend950dt-36",
+  "clocks_verified": true,
+  "cases": {
+    "decode_small_m": {"median_ms": 0.18, "group": "decode"},
+    "prefill_large_m": {"median_ms": 2.10, "group": "prefill"},
+    "skewed_tail": {"median_ms": 0.68, "group": "skewed"}
+  }
+}

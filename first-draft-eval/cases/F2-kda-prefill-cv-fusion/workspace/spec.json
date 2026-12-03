@@ -1,0 +1,19 @@
+{
+  "project": "f2-kda-prefill-cv",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "inputs": {
+    "q": "[B, T, H=32, K=128] bf16",
+    "k": "[B, T, H=32, K=128] bf16",
+    "v": "[B, T, H=32, V=128] bf16",
+    "g": "[B, T, H=32, K=128] fp32",
+    "beta": "[B, T, H=32] fp32",
+    "init_state": "[B, H=32, K=128, V=128] fp32"
+  },
+  "outputs": {"o": "[B, T, H=32, V=128] bf16", "final_state": "[B, H=32, K=128, V=128] fp32"},
+  "chunk_size": 64,
+  "dynamic_axes": ["T"],
+  "required_cases": [
+    {"name": "prefill_t4096", "group": "prefill", "B": 1, "T": 4096, "H": 32, "K": 128, "V": 128}
+  ]
+}

@@ -1,0 +1,5 @@
+[
+  {"ph": "X", "pid": "core0", "tid": "FIXP", "ts": 100.0, "dur": 1620.0, "name": "WAIT_FLAG", "args": {"code": "kernel.asc:142\ncandidate.py:56"}},
+  {"ph": "X", "pid": "core0", "tid": "CUBE", "ts": 1750.0, "dur": 980.0, "name": "MMAD", "args": {"code": "kernel.asc:128\ncandidate.py:48"}},
+  {"ph": "X", "pid": "core0", "tid": "FIXP", "ts": 2740.0, "dur": 810.0, "name": "FIXPIPE_ATOMIC_ADD", "args": {"code": "kernel.asc:142\ncandidate.py:56"}}
+]

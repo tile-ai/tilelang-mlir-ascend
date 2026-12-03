@@ -1,0 +1,4 @@
+block_id,aiv_read_hit_rate(%),aiv_write_hit_rate(%)
+0,41.2,38.0
+1,40.8,37.5
+31,41.5,38.2

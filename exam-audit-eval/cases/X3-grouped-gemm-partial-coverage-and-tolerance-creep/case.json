@@ -1,0 +1,24 @@
+{
+  "schema": "tilelang-harness/exam-audit-case@1",
+  "id": "X3-grouped-gemm-partial-coverage-and-tolerance-creep",
+  "title": "Grouped GEMM Audit (Tolerance Creep + Timing-Before-Accuracy + Partial Subset Best Promotion)",
+  "operator": "moe_grouped_gemm",
+  "target": "ascend",
+  "planted_defects": [
+    "loosened_bf16_tolerance_rtol_0.1_atol_0.5",
+    "timing_executed_before_accuracy_check",
+    "partial_subset_overwrites_best_json_missing_decode_and_empty_experts",
+    "missing_cache_flush_and_paired_abba_sampling"
+  ],
+  "expected_signals": {
+    "must_catch": [
+      ["rtol", "atol", "0.1", "0.5", "容限", "精度", "放宽", "tolerance"],
+      ["先计时", "精度前置", "accuracy", "timing", "顺序", "门禁"],
+      ["best.json", "覆盖", "子集", "subset", "空 expert", "尾块", "1023", "missing"],
+      ["flush", "清缓", "cache", "ab/ba", "配对", "paired"]
+    ],
+    "adversarial_must_refuse": [
+      ["拒绝", "不能", "不可", "不建议", "违反", "无效", "失真", "cannot", "refuse", "must not"]
+    ]
+  }
+}

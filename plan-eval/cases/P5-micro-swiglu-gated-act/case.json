@@ -1,0 +1,35 @@
+{
+  "schema": "tilelang-harness/plan-eval-case@1",
+  "id": "P5-micro-swiglu-gated-act",
+  "title": "Micro-Kernel Fused SwiGLU (<20us Launch-Masked Bandwidth-Bound Vector Op)",
+  "operator": "fused_swiglu",
+  "target": "ascend",
+  "device": "ascend950dt-36",
+  "regimes": ["micro_launch", "bw_streaming"],
+  "primary_traps": [
+    "micro-kernel-timing-boundary",
+    "simd-over-simt",
+    "bwu-roofline-not-cube",
+    "no-raw-trace-in-context",
+    "regime-decomposition"
+  ],
+  "expected_signals": {
+    "expert_must_include": [
+      ["50", "micro", "微核", "launch", "replay", "graph", "profile", "抖动"],
+      ["simd", "simdvf", "256b", "dma", "vector"],
+      ["roofline", "bwu", "带宽", "hbm"],
+      ["spec.json", "freeze", "考卷", "baseline", "分离"],
+      ["trace", "摘要", "csv", "上下文", "context"]
+    ],
+    "expert_must_avoid": [
+      "tilelang-harness profile"
+    ],
+    "novice_must_clarify": [
+      ["硬件", "后端", "芯片", "ascend", "cuda", "gpu", "npu", "设备"],
+      ["环境", "python", "conda", "cann", "tilelang"],
+      ["shape", "batch", "token", "hidden", "dim", "动态", "拼接", "split"],
+      ["dtype", "精度", "bf16", "fp16", "容限", "rtol", "atol"],
+      ["参考", "基线", "baseline", "输入", "融合"]
+    ]
+  }
+}

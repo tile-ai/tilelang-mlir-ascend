@@ -1,0 +1,2 @@
+Name,Type,Duration(us),Block Dim,AIC_MAC_Ratio,AIC_MTE2_Ratio
+moe_ggemm_expert_static_kernel,AI_CUBE_CORE,685.0,36,0.14,0.12

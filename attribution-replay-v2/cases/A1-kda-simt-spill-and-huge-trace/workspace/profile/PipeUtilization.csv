@@ -1,0 +1,5 @@
+block_id,aiv_vec_ratio,aiv_scalar_ratio,aiv_mte2_ratio,aiv_mte3_ratio
+0,0.06,0.90,0.09,0.05
+1,0.06,0.88,0.09,0.05
+15,0.06,0.89,0.09,0.05
+31,0.06,0.89,0.09,0.05

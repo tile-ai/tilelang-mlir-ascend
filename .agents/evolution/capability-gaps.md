@@ -55,12 +55,14 @@ evidence:
   - CI run 47011514086 job 143933358671 passes all three Philox bitwise tests, then categorical sampling returns incorrect and out-of-range tokens. The trace alone does not isolate the damaged stage.
   - A compiler-only probe of the draw condition under 8df0909 shows Simplify removing the second chunk_id[0] < 0 guard inside an enclosing identical guard, despite a preceding conditional write setting chunk_id[0] to the selected chunk.
   - A lowered-TIR negative control with 33 rows of weights [0,1,2,3] repeated and u=0.25 returns token 1 for every row. Explicit if/else returns the reference token 17 for every row with identical inputs and aligned output storage.
+  - Run 47026036092 job 143981306957 passes all four draw-stage regressions and the 65536-row categorical distribution test after the rewrite; the combined test script later reaches its 300-second limit without an assertion failure.
   - docs/Tilelang算子调试指南.md describes comparing TVM IR and MLIR to locate transformations. No mutable-buffer condition restriction is documented in docs/Tilelang.language/条件操作; the limitation is established by the before/after Simplify probe.
 workaround: >-
   Use mutually exclusive branches on point < chunk_mass to either record the
   selected chunk or subtract its mass. Do not re-test the mutated chunk_id within
   the enclosing condition. No additional storage or launch. This fixes the
-  independently reproduced wrong-token path; device validation is pending.
+  independently reproduced wrong-token path; direct draw-stage and categorical
+  distribution checks pass on device. Remaining suite coverage is pending.
 occurrences: 1
 tasks: [examples-migration-ci-20261203]
 toolchain_stamp: tilelang 8df0909; CANN 8.5.0 A3 CI; local compiler-only x64 wheel, no NPU

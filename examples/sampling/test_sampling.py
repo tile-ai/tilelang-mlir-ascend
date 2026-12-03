@@ -5,28 +5,24 @@ Revision: d3aa853509f3ca68d98f699a225e639aff83be47
 Run from the repository root with TILELANG_ASCEND_MODE=Developer:
     python -m pytest examples/sampling/test_sampling.py -q
 
+The example runner executes three disjoint groups with separate time limits:
+    python examples/sampling/test_sampling.py          # masks
+    python examples/sampling/test_sampling_draws.py    # Philox and categorical draws
+    python examples/sampling/test_sampling_chain.py    # speculative sampling
+
 PyTorch references and fixture helpers live here so no TileOPs package or
 external workload framework is required. Missing NPU hardware skips tests;
 compiler/runtime failures remain errors.
 """
-
-import os
-import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
 import torch
 
 if __name__ == "__main__":
-    test_file = Path(__file__).resolve()
-    sys.path.insert(0, str(test_file.parents[2]))
-    os.environ["TILELANG_ASCEND_MODE"] = "Developer"
-    raise SystemExit(
-        pytest.main(
-            [str(test_file), "-x", "-vv", "-s", f"--confcutdir={test_file.parent}"]
-        )
-    )
+    from _test_runner import run_group
+
+    raise SystemExit(run_group("masks"))
 else:
     from .ops import (
         ChainSpeculativeSamplingFwdOp,

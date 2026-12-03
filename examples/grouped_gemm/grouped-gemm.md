@@ -30,7 +30,7 @@ PyTorch and torch_npu. Set Expert mode before importing TileLang:
 
 ```bash
 export TILELANG_ASCEND_MODE=Expert
-python -m pytest example/grouped_gemm/test_grouped.py -q
+python -m pytest examples/grouped_gemm/test_grouped.py -q
 ```
 
 From the repository root:
@@ -38,7 +38,7 @@ From the repository root:
 ```python
 import torch
 import torch_npu
-from example.grouped_gemm import GroupedGemmFwdOp
+from examples.grouped_gemm import GroupedGemmFwdOp
 
 sizes = torch.tensor([1, 0, 17, 32], device="npu", dtype=torch.int32)
 offsets = sizes.cumsum(0, dtype=torch.int32) - sizes
@@ -54,9 +54,10 @@ tail copy tests in `testing/npuir/memory_ops`. `T.copy` stages bounded slices
 into L1, `T.gemm` accumulates into fp32 L0C, and `T.store_fixpipe` writes only
 the live rows and columns while converting to the operand dtype.
 
-NT/NN use a small device kernel to build exclusive tile counts, followed by a
-group-major flat tile walk. The launch boundary orders the prefix workspace;
-there is no host synchronization or per-group host launch. TN has one output
+NT/NN distribute each group's tiles across cores using its input row count.
+Routing stays on device and reads fresh sizes and offsets on every call;
+there is no intermediate tile-prefix kernel, workspace, host synchronization,
+or per-group host launch. TN has one output
 tile space per group and reads each group's packed contraction bounds on device.
 Every TN tile starts with a 16-deep zero MAD, so empty groups store zeros even
 after a previous tile has accumulated a nonzero result.

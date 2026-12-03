@@ -4,7 +4,7 @@ from functools import lru_cache
 
 import tilelang.language as T
 
-from .radix_reduce import TILE, compile_kernel, storage_info
+from .radix_reduce import CUTOFF_LANES, TILE, compile_kernel, storage_info
 
 
 @lru_cache(maxsize=128)
@@ -58,7 +58,7 @@ def build_top_k_write(batch, vocab, dtype):
         Raw: T.Tensor((batch, vocab), storage),
         Keys: T.Tensor((batch, vocab), "int64"),
         K: T.Tensor((batch,), "int32"),
-        Cutoff: T.Tensor((batch,), "int64"),
+        Cutoff: T.Tensor((batch, CUTOFF_LANES), "int64"),
         Out: T.Tensor((batch, vocab), storage),
     ):
         with T.Kernel(blocks, is_npu=True) as (pid, _):
@@ -80,7 +80,7 @@ def build_top_k_write(batch, vocab, dtype):
                     T.vbrc(T.int64(-1), keys)
                     T.copy(Raw[row, start : start + count], raw[:count])
                     T.copy(Keys[row, start : start + count], keys[:count])
-                    T.copy(Cutoff[row : row + 1], cutoff_scalar)
+                    T.copy(Cutoff[row, :1], cutoff_scalar)
                     T.vbrc(cutoff_scalar, threshold)
                     T.vcmp(keys, threshold, keep, "ge")
                     T.vselect(keep, raw, removed, out)

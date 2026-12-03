@@ -1,6 +1,6 @@
 """Independent encoding/contract tests and opt-in full-manifest NPU regression.
 
-Run: TILELANG_ASCEND_MODE=Expert python -m pytest example/gemm_w4a8 -q
+Run: TILELANG_ASCEND_MODE=Expert python -m pytest examples/gemm_w4a8 -q
 Set RUN_W4A8_MANIFEST=1 to execute all 98 large source shapes on an NPU.
 """
 
@@ -8,20 +8,29 @@ import contextlib
 import json
 import math
 import os
+import sys
 from pathlib import Path
 
 import pytest
 import torch
 
-from .w4a8 import (
-    FP8,
-    GEMMW4A8FwdOp,
-    _device_tables,
-    _host_tables,
-    _make_decode,
-    _make_dequant,
-    _validate,
-)
+if __name__ == "__main__":
+    test_file = Path(__file__).resolve()
+    sys.path.insert(0, str(test_file.parents[2]))
+    os.environ["TILELANG_ASCEND_MODE"] = "Expert"
+    raise SystemExit(
+        pytest.main([str(test_file), "-vv", "-s", f"--confcutdir={test_file.parent}"])
+    )
+else:
+    from .w4a8 import (
+        FP8,
+        GEMMW4A8FwdOp,
+        _device_tables,
+        _host_tables,
+        _make_decode,
+        _make_dequant,
+        _validate,
+    )
 
 with contextlib.suppress(ImportError):
     import torch_npu  # noqa: F401
@@ -241,7 +250,7 @@ def test_npu_all_byte_encodings():
     scales = codes[:, None].expand(256, 4).contiguous()
     unpacked = torch.empty(256, 512, dtype=torch.float16, device=device)
     _make_dequant(256, 512, device.index)(
-        packed.to(device), scales.to(device), dequant, unpacked
+        packed.to(device), scales.view(torch.int8).to(device), dequant, unpacked
     )
     q = torch.empty(256, 512, dtype=torch.int16)
     q[:, ::2] = packed.to(torch.int16) & 15

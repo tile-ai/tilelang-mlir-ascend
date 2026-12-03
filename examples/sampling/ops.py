@@ -56,9 +56,9 @@ def _empty(x, shape, dtype):
 
 
 def _maximum(x):
-    from .min_p import build_maximum
+    from .min_p import MAXIMUM_LANES, build_maximum
 
-    maximum = _empty(x, (x.shape[0],), torch.float32)
+    maximum = _empty(x, (x.shape[0], MAXIMUM_LANES), torch.float32)
     build_maximum(*x.shape, _dtype(x))(x, maximum)
     return maximum
 
@@ -70,12 +70,12 @@ class TopKMaskFwdOp:
         _npu(logits)
         if batch == 0:
             return torch.empty_like(logits)
-        from .radix_reduce import build_cutoff
+        from .radix_reduce import CUTOFF_LANES, build_cutoff
         from .top_k_split import build_keys, build_top_k_write
 
         x, k = _aligned(logits), _aligned(k)
         keys = _empty(x, x.shape, torch.int64)
-        cutoff = _empty(x, (batch,), torch.int64)
+        cutoff = _empty(x, (batch, CUTOFF_LANES), torch.int64)
         unused_weights = _empty(x, (batch, 1), torch.float32)
         out = torch.empty_like(x)
         build_keys(batch, vocab, _dtype(x))(_raw(x), keys)
@@ -110,16 +110,21 @@ class TopPMaskFwdOp:
         _npu(logits)
         if batch == 0:
             return torch.empty_like(logits)
-        from .masks import build_probabilities, build_top_p_write
-        from .radix_reduce import build_cutoff
+        from .masks import (
+            build_probabilities,
+            build_repair_subnormal_probabilities,
+            build_top_p_write,
+        )
+        from .radix_reduce import CUTOFF_LANES, build_cutoff
 
         x, p = _aligned(logits), _aligned(p)
         maximum = _maximum(x)
         probabilities = _empty(x, x.shape, torch.float32)
-        cutoff = _empty(x, (batch,), torch.int64)
+        cutoff = _empty(x, (batch, CUTOFF_LANES), torch.int64)
         out = torch.empty_like(x)
         build_probabilities(batch, vocab, _dtype(x))(x, maximum, probabilities)
         bits = probabilities.view(torch.int32)
+        build_repair_subnormal_probabilities(batch, vocab, _dtype(x))(x, maximum, bits)
         build_cutoff(batch, vocab, "int32", 31, True)(bits, probabilities, p, cutoff)
         build_top_p_write(batch, vocab, _dtype(x))(
             _raw(x), bits, p, maximum, cutoff, _raw(out)
@@ -151,15 +156,17 @@ def _uniforms(x, seed, offset, draws):
 def _draw(draft, ids, target, uniform, accepted, chain):
     from .draw_reduce import build_parts
     from .draws import build_draw
-    from .radix_reduce import TILE
+    from .radix_reduce import DRAW_STATE_LANES, TILE
 
     batch, draws, vocab = target.shape
     weights = _empty(target, (batch, vocab), torch.float32)
-    parts = _empty(target, (batch, (vocab + TILE - 1) // TILE), torch.float32)
-    tokens = _empty(target, (batch, draws), torch.int32)
+    parts = _empty(
+        target, (batch, (vocab + TILE - 1) // TILE, DRAW_STATE_LANES), torch.float32
+    )
+    tokens = _empty(target, (batch, draws, DRAW_STATE_LANES), torch.int32)
     build_parts(batch, draws - 1, vocab, chain)(draft, target, accepted, weights, parts)
     build_draw(batch, draws - 1, vocab)(weights, parts, uniform, ids, accepted, tokens)
-    return tokens
+    return tokens[:, :, 0].contiguous()
 
 
 class SamplingFromProbsFwdOp:
@@ -171,7 +178,11 @@ class SamplingFromProbsFwdOp:
             return _empty(probs, (0,), torch.int32)
         x = _aligned(probs)
         uniform = _uniforms(x, seed, offset, 1)
-        accepted = torch.zeros(batch, dtype=torch.int32, device=x.device)
+        from .radix_reduce import DRAW_STATE_LANES
+
+        accepted = torch.zeros(
+            (batch, DRAW_STATE_LANES), dtype=torch.int32, device=x.device
+        )
         ids = _empty(x, (batch, 1), torch.int32)
         target = x.view(batch, 1, vocab)
         return _draw(target, ids, target, uniform, accepted, False).view(batch)
@@ -209,9 +220,13 @@ class ChainSpeculativeSamplingFwdOp:
                 batch, dtype=torch.int32, device=draft_probs.device
             )
         from .chain_prepare import build_acceptance
+        from .radix_reduce import DRAW_STATE_LANES
 
         draft, ids, target = map(_aligned, (draft_probs, draft_token_ids, target_probs))
         uniform = _uniforms(draft, seed, offset, drafts + 1)
-        accepted = _empty(draft, (batch,), torch.int32)
+        accepted = _empty(draft, (batch, DRAW_STATE_LANES), torch.int32)
         build_acceptance(batch, drafts, vocab)(draft, ids, target, uniform, accepted)
-        return _draw(draft, ids, target, uniform, accepted, True), accepted
+        return (
+            _draw(draft, ids, target, uniform, accepted, True),
+            accepted[:, 0].contiguous(),
+        )

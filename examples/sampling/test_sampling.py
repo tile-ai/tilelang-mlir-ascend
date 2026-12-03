@@ -3,7 +3,12 @@
 Source: https://github.com/yyttt6/TileOPs/pull/50
 Revision: d3aa853509f3ca68d98f699a225e639aff83be47
 Run from the repository root with TILELANG_ASCEND_MODE=Developer:
-    python -m pytest example/sampling/test_sampling.py -q
+    python -m pytest examples/sampling/test_sampling.py -q
+
+The example runner executes three disjoint groups with separate time limits:
+    python examples/sampling/test_sampling.py          # masks
+    python examples/sampling/test_sampling_draws.py    # Philox and categorical draws
+    python examples/sampling/test_sampling_chain.py    # speculative sampling
 
 PyTorch references and fixture helpers live here so no TileOPs package or
 external workload framework is required. Missing NPU hardware skips tests;
@@ -14,14 +19,19 @@ import numpy as np
 import pytest
 import torch
 
-from .ops import (
-    ChainSpeculativeSamplingFwdOp,
-    MinPMaskFwdOp,
-    SamplingFromProbsFwdOp,
-    TopKMaskFwdOp,
-    TopKTopPMaskFwdOp,
-    TopPMaskFwdOp,
-)
+if __name__ == "__main__":
+    from _test_runner import run_group
+
+    raise SystemExit(run_group("masks"))
+else:
+    from .ops import (
+        ChainSpeculativeSamplingFwdOp,
+        MinPMaskFwdOp,
+        SamplingFromProbsFwdOp,
+        TopKMaskFwdOp,
+        TopKTopPMaskFwdOp,
+        TopPMaskFwdOp,
+    )
 
 
 import hashlib
@@ -628,6 +638,71 @@ def _special_rows(vocab: int, dtype: torch.dtype) -> torch.Tensor:
     return rows
 
 
+def _check_top_k_stages(logits, k):
+    """Locate a mask mismatch without relaxing its bit-for-bit assertion."""
+    from .radix_reduce import CUTOFF_LANES, build_cutoff, storage_info
+    from .top_k_split import build_keys
+
+    batch, vocab = logits.shape
+    dtype = str(logits.dtype).removeprefix("torch.")
+    storage, sign, infinity, _ = storage_info(dtype)
+    raw = logits.contiguous().view(getattr(torch, storage))
+    words = raw.cpu().to(torch.int64)
+    magnitude = words & (sign - 1)
+    expected_keys = torch.where(words < 0, sign - 1 - magnitude, sign + magnitude)
+    expected_keys[magnitude == 0] = sign
+    expected_keys[magnitude > infinity] = 2 * sign - 1
+    keys = torch.empty_like(logits, dtype=torch.int64)
+    build_keys(batch, vocab, dtype)(raw, keys)
+    torch.testing.assert_close(
+        keys.cpu(),
+        expected_keys,
+        rtol=0,
+        atol=0,
+        msg=lambda detail: f"Top-K key conversion failed\n{detail}",
+    )
+    cutoff = torch.full(
+        (batch, CUTOFF_LANES), -12345, dtype=torch.int64, device=logits.device
+    )
+    unused = torch.empty(batch, 1, device=logits.device)
+    build_cutoff(batch, vocab, "int64", logits.element_size() * 8)(
+        keys, unused, k, cutoff
+    )
+    assert (cutoff[:, 1:] == 0).all(), "Top-K output slot was not fully written"
+    cutoff = cutoff[:, 0]
+    ranks = k.cpu().long().clamp(max=vocab) - 1
+    expected_cutoff = expected_keys.sort(-1, descending=True).values.gather(
+        1, ranks[:, None]
+    )[:, 0]
+    expected_cutoff[k.cpu() > vocab] = 0
+    print(
+        f"Top-K cutoff: actual={cutoff.cpu().tolist()}, "
+        f"expected={expected_cutoff.tolist()}",
+        flush=True,
+    )
+    torch.testing.assert_close(
+        cutoff.cpu(),
+        expected_cutoff,
+        rtol=0,
+        atol=0,
+        msg=lambda detail: f"Top-K cutoff selection failed\n{detail}",
+    )
+
+
+@pytest.mark.parametrize("batch", [6, 33])
+def test_top_k_cutoff_rows_are_independent(batch):
+    if not npu_available():
+        pytest.skip("requires Ascend NPU")
+    logits = _special_rows(4096, torch.bfloat16).repeat((batch + 5) // 6, 1)[:batch]
+    k = torch.tensor(
+        [1, 2048, 3, 2, 1024, 4096], device=logits.device, dtype=torch.int32
+    )
+    k = k.repeat((batch + 5) // 6)[:batch].contiguous()
+    for _ in range(3):
+        _check_top_k_stages(logits, k)
+        k = k.roll(1).contiguous()
+
+
 @pytest.mark.parametrize(
     "dtype, vocab",
     [
@@ -651,6 +726,8 @@ def test_top_k_mask_matches_the_reference_bit_for_bit(dtype: torch.dtype, vocab:
     )
     ref = top_k_mask(logits, k)
     out = _run(TopKMaskFwdOp(), logits, k)
+    if not torch.equal(out == -_INF, ref == -_INF):
+        _check_top_k_stages(logits, k)
     # Bit patterns, so that -0.0 kept where the reference keeps 0.0 is a failure.
     compare_outputs(out, ref, top_k_mask_verification(logits))
     k[3] = vocab
@@ -670,6 +747,83 @@ def test_top_k_mask_cuts_a_row_its_samples_misplace():
     compare_outputs(out, top_k_mask(logits, k), top_k_mask_verification(logits))
 
 
+def _check_row_maximum(logits):
+    from .min_p import MAXIMUM_LANES, build_maximum
+
+    batch, vocab = logits.shape
+    maximum = torch.full(
+        (batch, MAXIMUM_LANES), 12345.0, device=logits.device, dtype=torch.float32
+    )
+    build_maximum(batch, vocab, str(logits.dtype).removeprefix("torch."))(
+        logits, maximum
+    )
+    actual = maximum.cpu()
+    expected = logits.cpu().float().amax(-1)
+    torch.testing.assert_close(
+        actual[:, 0],
+        expected,
+        rtol=0,
+        atol=0,
+        equal_nan=True,
+        msg=lambda detail: (
+            f"Row maximum mismatch\nactual={actual[:, 0]}\nexpected={expected}\n{detail}"
+        ),
+    )
+    assert torch.isneginf(actual[:, 1:]).all(), "Maximum slot was not fully written"
+
+
+@pytest.mark.parametrize(
+    "dtype,batch,vocab",
+    [
+        (torch.float16, 33, 513),
+        (torch.bfloat16, 33, 513),
+        (torch.float32, 33, 513),
+        (torch.bfloat16, 4, 32000),
+        (torch.float16, 33, 512),
+        (torch.bfloat16, 33, 512),
+        (torch.float32, 33, 512),
+    ],
+)
+def test_row_maximum_rows_are_independent(dtype, batch, vocab):
+    if not npu_available():
+        pytest.skip("requires Ascend NPU")
+    logits = _special_rows(vocab, dtype).repeat((batch + 5) // 6, 1)[:batch]
+    logits[-1] = -_INF
+    logits[-2] = -1.5
+    logits[-3] = -2.0
+    logits[-3, -1] = -0.5  # The maximum can be in the final partial tile.
+    for _ in range(3):
+        _check_row_maximum(logits)
+        logits = logits.roll(1, dims=0).contiguous()
+
+
+@pytest.mark.parametrize("vocab", [512, 513])
+def test_float32_fractional_mask_stages(vocab):
+    if not npu_available():
+        pytest.skip("requires Ascend NPU")
+    from .masks import build_probabilities
+    from .min_p import MAXIMUM_LANES
+
+    device = run_device()
+    pattern = torch.tensor([-1.75, -0.5, 0.25, 1.5, 2.75], device=device)
+    row = pattern.repeat((vocab + 4) // 5)[:vocab]
+    logits = torch.stack([row, row - 3.0]).contiguous()
+    _check_row_maximum(logits)
+
+    p = torch.tensor([0.3, 0.75], device=device)
+    actual = _run(MinPMaskFwdOp(), logits, p)
+    compare_outputs(actual, min_p_mask(logits, p), min_p_mask_verification(logits, p))
+
+    # Isolate softmax from the row-maximum producer and the final Top-P mask.
+    maximum = torch.full((2, MAXIMUM_LANES), -_INF, device=device)
+    maximum[:, 0] = logits.amax(-1)
+    probabilities = torch.full_like(logits, -12345.0)
+    build_probabilities(2, vocab, "float32")(logits, maximum, probabilities)
+    torch.testing.assert_close(probabilities, logits.softmax(-1), rtol=3e-5, atol=1e-7)
+    actual = _run(TopPMaskFwdOp(), logits, p)
+    compare_outputs(actual, top_p_mask(logits, p), top_p_mask_verification(logits, p))
+
+
 @pytest.mark.parametrize("dtype", _DTYPES)
 def test_min_p_mask(dtype):
     # Allow threshold-rounding differences only for tokens this close to the cutoff.
@@ -679,6 +833,8 @@ def test_min_p_mask(dtype):
         manifest_call("MinPMaskFwdOp", {"T": dtype}, B=4, V=vocab)
     )
     logits, min_p = workload.gen_inputs()
+    if npu_available():
+        _check_row_maximum(logits)
     ref = workload.ref_program(logits, min_p)
     _assert_top_set(ref, logits)
     probs = logits.float().softmax(-1)
@@ -723,6 +879,76 @@ def test_top_p_mask(dtype):
     _assert_nucleus(ref, logits, p, margin=margin)
     out = _run(TopPMaskFwdOp(), logits, p)
     compare_outputs(out, ref, workload.verification(logits, p))
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32])
+def test_top_p_writer_endpoints_and_nonfinite_rows(dtype):
+    """Exercise writeback independently of softmax and radix cutoff generation."""
+    if not npu_available():
+        pytest.skip("requires Ascend NPU")
+    from .masks import build_top_p_write
+    from .min_p import MAXIMUM_LANES
+    from .radix_reduce import CUTOFF_LANES
+
+    batch, vocab = 6, 513
+    storage = torch.int32 if dtype == torch.float32 else torch.int16
+    logits = torch.arange(vocab).remainder(17).float().repeat(batch, 1).to(dtype)
+    logits[:, :3] = torch.tensor([-0.0, -80.0, -90.0], dtype=dtype)
+    logits[3, 3], logits[4, 4], logits[5, :] = float("nan"), _INF, -_INF
+    keys = torch.tensor([0, 1, 1153, 21090629, 989938472], dtype=torch.int32)
+    bits = keys.repeat((vocab + 4) // 5)[:vocab].repeat(batch, 1)
+    p = torch.tensor([0.0, 1.0, 0.5, 0.0, 1.0, 0.5])
+    maximum = torch.zeros(batch, MAXIMUM_LANES)
+    maximum[:, 0] = torch.tensor([16.0, 16.0, 16.0, float("nan"), _INF, -_INF])
+    device = run_device()
+    inputs = [x.to(device) for x in (logits.view(storage), bits, p, maximum)]
+    kernel = build_top_p_write(batch, vocab, str(dtype).removeprefix("torch."))
+    for cutoff_value in (1, 989938472):
+        # Endpoints must ignore this deliberately unrelated radix cutoff.
+        cutoff = torch.full(
+            (batch, CUTOFF_LANES), cutoff_value, dtype=torch.int64, device=device
+        )
+        out = torch.full_like(inputs[0], 12345)
+        kernel(*inputs, cutoff, out)
+        expected = logits.clone()
+        expected[0] = -_INF
+        expected[1, bits[1] == 0] = -_INF
+        expected[2, bits[2] < cutoff_value] = -_INF
+        # Integer equality also checks retained NaN payloads and negative zero.
+        assert torch.equal(out.cpu(), expected.view(storage))
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32])
+def test_top_p_preserves_subnormal_probability_support(dtype):
+    if not npu_available():
+        pytest.skip("requires Ascend NPU")
+    from .masks import build_probabilities, build_repair_subnormal_probabilities
+    from .ops import _maximum
+
+    vocab = 513
+    logits = torch.zeros(2, vocab, dtype=dtype, device=run_device())
+    logits[:, :7] = torch.tensor(
+        [0.0, -80.0, -90.0, -100.0, -104.0, -200.0, -_INF],
+        dtype=dtype,
+        device=logits.device,
+    )
+    logits[1, 7] = 4.0
+    maximum = _maximum(logits)
+    probabilities = torch.empty_like(logits, dtype=torch.float32)
+    dtype_name = str(dtype).removeprefix("torch.")
+    build_probabilities(2, vocab, dtype_name)(logits, maximum, probabilities)
+    bits = probabilities.view(torch.int32)
+    before = bits.cpu().clone()
+    build_repair_subnormal_probabilities(2, vocab, dtype_name)(logits, maximum, bits)
+    actual_bits = bits.cpu()
+    expected_bits = logits.float().softmax(-1).view(torch.int32).cpu()
+    assert ((expected_bits > 0) & (expected_bits < 8388608)).any()
+    assert torch.equal(actual_bits > 0, expected_bits > 0)
+    normal = before >= 8388608
+    assert torch.equal(actual_bits[normal], before[normal])
+
+    out = _run(TopPMaskFwdOp(), logits, torch.ones(2, device=logits.device))
+    assert torch.equal((out != -_INF).cpu(), expected_bits > 0)
 
 
 def test_top_p_mask_rows_at_the_contract_endpoints():
@@ -858,6 +1084,100 @@ def test_split_row_masks_handle_rows_larger_than_ub(combined):
     else:
         out = TopKMaskFwdOp()(logits, k)
         compare_outputs(out, top_k_mask(logits, k), top_k_mask_verification(logits))
+
+
+@pytest.mark.parametrize("batch, draws", [(1, 1), (33, 257), (2, 601)])
+def test_philox_uniforms_match_reference_bits(batch, draws):
+    """Check Philox directly, including high words, tile tails and multiple work rounds."""
+    if not npu_available():
+        pytest.skip("requires Ascend NPU")
+    from .chain_prepare import build_uniforms
+
+    kernel = build_uniforms(batch, draws)
+    for seed_value, offset_value in (
+        (0, 0),
+        (1234, 7),
+        (0x12345678FEDCBA98, 0x7FFFFFFFFFFFFFFF),
+        (-1, -(1 << 63)),
+    ):
+        seed = torch.tensor([seed_value], dtype=torch.int64)
+        offset = torch.tensor([offset_value], dtype=torch.int64)
+        expected = philox_uniform(seed, offset, batch, draws)
+        out = torch.full((batch * draws,), -1.0, device=run_device())
+        kernel(seed.to(out.device), offset.to(out.device), out)
+        actual = out.cpu().reshape(batch, draws)
+        assert torch.equal(actual.view(torch.int32), expected.view(torch.int32))
+        assert ((actual >= 0) & (actual < 1)).all()
+
+
+@pytest.mark.parametrize(
+    "batch, drafts, vocab",
+    [(33, 0, 64), (65536, 0, 64), (33, 0, 513), (33, 3, 513)],
+)
+def test_draw_stages_preserve_per_row_results(batch, drafts, vocab):
+    """Validate sums, acceptance and token writeback separately with poisoned outputs."""
+    if not npu_available():
+        pytest.skip("requires Ascend NPU")
+    from .chain_prepare import build_acceptance
+    from .draw_reduce import build_parts
+    from .draws import build_draw
+    from .radix_reduce import DRAW_STATE_LANES, TILE
+
+    rows = torch.arange(batch)
+    columns = torch.arange(vocab)
+    weights = ((rows[:, None] + columns) % 4).float()
+    draft = weights[:, None, :].repeat(1, max(drafts, 1), 1)
+    target = (2 * weights[:, None, :]).repeat(1, drafts + 1, 1)
+    ids = ((1 - rows % 4) % 4)[:, None].repeat(1, max(drafts, 1)).int()
+    expected_accepted = rows.remainder(drafts + 1).int()
+    if drafts:
+        rejected = expected_accepted < drafts
+        target[rows[rejected], expected_accepted[rejected], ids[rejected, 0]] = 0
+    uniform = torch.full((batch, drafts + 1), 0.25)
+    device = run_device()
+    draft_npu, target_npu, ids_npu, uniform_npu = [
+        x.to(device) for x in (draft, target, ids, uniform)
+    ]
+    accepted = torch.zeros((batch, DRAW_STATE_LANES), dtype=torch.int32, device=device)
+    if drafts:
+        accepted.fill_(12345)
+        build_acceptance(batch, drafts, vocab)(
+            draft_npu, ids_npu, target_npu, uniform_npu, accepted
+        )
+    assert torch.equal(accepted[:, 0].cpu(), expected_accepted)
+    expected_weights = target[rows, expected_accepted].clone()
+    if drafts:
+        expected_weights[rejected] = (
+            expected_weights[rejected]
+            - draft[rows[rejected], expected_accepted[rejected]]
+        ).clamp_min(0)
+    chunks = (vocab + TILE - 1) // TILE
+    expected_parts = torch.stack(
+        [
+            expected_weights[:, start : start + TILE].sum(-1)
+            for start in range(0, vocab, TILE)
+        ],
+        dim=1,
+    )
+    actual_weights = torch.full((batch, vocab), -12345.0, device=device)
+    parts = torch.full((batch, chunks, DRAW_STATE_LANES), -12345.0, device=device)
+    build_parts(batch, drafts, vocab, bool(drafts))(
+        draft_npu, target_npu, accepted, actual_weights, parts
+    )
+    assert torch.equal(actual_weights.cpu(), expected_weights)
+    assert torch.equal(parts[:, :, 0].cpu(), expected_parts)
+    expected = torch.full((batch, drafts + 1), -1, dtype=torch.int32)
+    for j in range(drafts):
+        retained = j < expected_accepted
+        expected[retained, j] = ids[retained, j]
+    expected[rows, expected_accepted] = _draw(expected_weights, uniform[:, -1])
+    tokens = torch.full(
+        (batch, drafts + 1, DRAW_STATE_LANES), 12345, dtype=torch.int32, device=device
+    )
+    build_draw(batch, drafts, vocab)(
+        actual_weights, parts, uniform_npu, ids_npu, accepted, tokens
+    )
+    assert torch.equal(tokens[:, :, 0].cpu(), expected)
 
 
 def test_sampling_from_probs():
@@ -1015,6 +1335,15 @@ def test_generated_checks_reject_an_integer_first_input(cls):
         cls()(*inputs)
 
 
+def _assert_same_storage(actual, expected):
+    """Compare exact bytes on CPU, including infinities, signed zeros and NaN payloads."""
+    assert actual.shape == expected.shape
+    assert actual.dtype == expected.dtype
+    actual_bytes = actual.detach().cpu().contiguous().view(torch.uint8)
+    expected_bytes = expected.detach().cpu().contiguous().view(torch.uint8)
+    torch.testing.assert_close(actual_bytes, expected_bytes, rtol=0, atol=0)
+
+
 @pytest.mark.parametrize("cls", list(_SMALL_CALLS), ids=lambda cls: cls.__name__)
 def test_probabilities_off_a_vector_boundary_give_the_aligned_result(cls):
     """Logits or probabilities starting one element past a 16-byte boundary sample as their
@@ -1029,12 +1358,15 @@ def test_probabilities_off_a_vector_boundary_give_the_aligned_result(cls):
         moved = torch.empty(
             inputs[i].numel() + 1, dtype=inputs[i].dtype, device=run_device()
         )
-        inputs[i] = moved[1:].copy_(inputs[i].reshape(-1)).view(inputs[i].shape)
+        shifted = moved[1:].copy_(inputs[i].reshape(-1)).view(inputs[i].shape)
+        _assert_same_storage(shifted, inputs[i])
+        inputs[i] = shifted
     got = cls()(*inputs)
     if isinstance(want, tuple):
-        assert all(map(torch.equal, got, want))
+        for actual, expected in zip(got, want, strict=True):
+            _assert_same_storage(actual, expected)
     else:
-        assert torch.equal(got, want)
+        _assert_same_storage(got, want)
 
 
 @pytest.mark.parametrize(

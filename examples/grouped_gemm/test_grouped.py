@@ -1,15 +1,27 @@
 """Grouped GEMM contract and NPU correctness tests, independent of TileOPs.
 
-TILELANG_ASCEND_MODE=Expert python -m pytest example/grouped_gemm/test_grouped.py -q
+TILELANG_ASCEND_MODE=Expert python -m pytest examples/grouped_gemm/test_grouped.py -q
 The seven PR manifest dtype cases are retained, with additional ragged, empty,
 tail, rerouting and input-preservation checks. Only absent NPU hardware skips
 device tests; compilation and execution failures are errors.
 """
 
+import os
+import sys
+from pathlib import Path
+
 import pytest
 import torch
 
-from .grouped import GroupedGemmFwdOp, _validate
+if __name__ == "__main__":
+    test_file = Path(__file__).resolve()
+    sys.path.insert(0, str(test_file.parents[2]))
+    os.environ["TILELANG_ASCEND_MODE"] = "Expert"
+    raise SystemExit(
+        pytest.main([str(test_file), "-vv", "-s", f"--confcutdir={test_file.parent}"])
+    )
+else:
+    from .grouped import GroupedGemmFwdOp, _validate
 
 
 def _npu_available():
@@ -82,10 +94,13 @@ def check(a, b, sizes, offsets, transpose_a, transpose_b, op=None):
     inputs = a, b, sizes, offsets
     before = tuple(x.clone() for x in inputs)
     op = op or GroupedGemmFwdOp(transpose_a=transpose_a, transpose_b=transpose_b)
+    print(f"Grouped GEMM: launch A={tuple(a.shape)} B={tuple(b.shape)}", flush=True)
     actual = op(*inputs)
+    actual_cpu = actual.cpu()  # Synchronize before reporting device completion.
+    print("Grouped GEMM: device complete; computing CPU reference", flush=True)
     expected = reference(*inputs, transpose_a, transpose_b)
     assert actual.device == a.device and actual.dtype == a.dtype
-    torch.testing.assert_close(actual.cpu(), expected, rtol=2e-2, atol=2e-2)
+    torch.testing.assert_close(actual_cpu, expected, rtol=2e-2, atol=2e-2)
     for value, previous in zip(inputs, before, strict=True):
         assert torch.equal(value, previous)
     if transpose_a:

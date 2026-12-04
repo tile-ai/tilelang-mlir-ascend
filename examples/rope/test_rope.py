@@ -1,7 +1,7 @@
 """RoPE parity tests adapted from TileOPs commit 86b5b058.
 
 Run from the repository root:
-    TILELANG_ASCEND_MODE=Developer python -m pytest example/rope/test_rope.py -q
+    TILELANG_ASCEND_MODE=Developer python -m pytest examples/rope/test_rope.py -q
 
 NPU execution tests skip without torch_npu/hardware; frequency and validation
 tests still run on CPU. The five variants and both input layouts are retained.
@@ -9,17 +9,28 @@ tests still run on CPU. The five variants and both input layouts are retained.
 
 import contextlib
 import math
+import os
+import sys
+from pathlib import Path
 
 import pytest
 import torch
 
-from .ops import (
-    LongRoPEFwdOp,
-    RoPEFwdOp,
-    RoPELlama31FwdOp,
-    RoPENeoxPositionIdsFwdOp,
-    YaRNFwdOp,
-)
+if __name__ == "__main__":
+    test_file = Path(__file__).resolve()
+    sys.path.insert(0, str(test_file.parents[2]))
+    os.environ["TILELANG_ASCEND_MODE"] = "Developer"
+    raise SystemExit(
+        pytest.main([str(test_file), "-vv", "-s", f"--confcutdir={test_file.parent}"])
+    )
+else:
+    from .ops import (
+        LongRoPEFwdOp,
+        RoPEFwdOp,
+        RoPELlama31FwdOp,
+        RoPENeoxPositionIdsFwdOp,
+        YaRNFwdOp,
+    )
 
 with contextlib.suppress(ImportError):
     import torch_npu  # noqa: F401

@@ -29,30 +29,9 @@ def _compile(program):
     )
 
 
-@lru_cache(maxsize=32)
-def _build_tile_offsets(experts, n_tiles, device_index):
-    """Exclusive tile counts, on device; the extra launch orders the consumers."""
-    import tilelang.language as T
-
-    @T.prim_func
-    def main(
-        Sizes: T.Tensor((experts,), "int32"),
-        TileOffsets: T.Tensor((experts + 1,), "int32"),
-    ):
-        with T.Kernel(1, is_npu=True) as (pid, _):
-            with T.Scope("Cube"):
-                TileOffsets[0] = 0
-                for group in T.serial(experts):
-                    TileOffsets[group + 1] = (
-                        TileOffsets[group] + T.ceildiv(Sizes[group], BLOCK_M) * n_tiles
-                    )
-
-    return _compile(main)
-
-
 @lru_cache(maxsize=64)
 def _build_m_grouped(numel, experts, n, k, trans_b, dtype, device_index):
-    """Group-major flat tile space; narrow every copy, MAD and store to live lanes."""
+    """Distribute each group's tiles directly from its input row count on device."""
     import tilelang.language as T
 
     n_tiles = (n + BLOCK_N - 1) // BLOCK_N
@@ -65,7 +44,6 @@ def _build_m_grouped(numel, experts, n, k, trans_b, dtype, device_index):
         B: T.Tensor(b_shape, dtype),
         Sizes: T.Tensor((experts,), "int32"),
         Offsets: T.Tensor((experts,), "int32"),
-        TileOffsets: T.Tensor((experts + 1,), "int32"),
         Out: T.Tensor((numel, n), dtype),
     ):
         with T.Kernel(BLOCKS, is_npu=True) as (pid, _):
@@ -73,19 +51,13 @@ def _build_m_grouped(numel, experts, n, k, trans_b, dtype, device_index):
                 a_l1 = T.alloc_L1((BLOCK_M, BLOCK_K), dtype)
                 b_l1 = T.alloc_L1(b_tile_shape, dtype)
                 acc = T.alloc_L0C((BLOCK_M, BLOCK_N), "float32")
-                for work in T.serial(T.ceildiv(TileOffsets[experts], BLOCKS)):
-                    tile = work * BLOCKS + pid
-                    for group in T.serial(experts):
-                        with (
-                            T.If(
-                                (tile >= TileOffsets[group])
-                                & (tile < TileOffsets[group + 1])
-                            ),
-                            T.Then(),
-                        ):
-                            local_tile = tile - TileOffsets[group]
-                            m_start = local_tile // n_tiles * BLOCK_M
-                            n_start = local_tile % n_tiles * BLOCK_N
+                for group in T.serial(experts):
+                    group_tiles = T.ceildiv(Sizes[group], BLOCK_M) * n_tiles
+                    for work in T.serial(T.ceildiv(group_tiles, BLOCKS)):
+                        tile = work * BLOCKS + pid
+                        with T.If(tile < group_tiles), T.Then():
+                            m_start = tile // n_tiles * BLOCK_M
+                            n_start = tile % n_tiles * BLOCK_N
                             row = Offsets[group] + m_start
                             rows = T.min(BLOCK_M, Sizes[group] - m_start)
                             cols = T.min(BLOCK_N, n - n_start)
@@ -302,16 +274,10 @@ class GroupedGemmFwdOp:
                 kernel = _build_k_grouped(numel, experts, n, k, dtype, device_index)
                 kernel(a, b, batch_sizes, batch_offsets, zero_a, zero_b, out)
             else:
-                tile_offsets = torch.empty(
-                    experts + 1, dtype=torch.int32, device=a.device
-                )
-                _build_tile_offsets(
-                    experts, (n + BLOCK_N - 1) // BLOCK_N, device_index
-                )(batch_sizes, tile_offsets)
                 kernel = _build_m_grouped(
                     numel, experts, n, k, self.transpose_b, dtype, device_index
                 )
-                kernel(a, b, batch_sizes, batch_offsets, tile_offsets, out)
+                kernel(a, b, batch_sizes, batch_offsets, out)
         return out
 
     forward = __call__

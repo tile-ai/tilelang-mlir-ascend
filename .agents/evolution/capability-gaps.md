@@ -44,6 +44,171 @@ open ──(≥2 独立任务识别)──> recurring ──(提案产出)──
 
 ## Open
 
+### CG-2026-0027
+
+```yaml
+gap_id: CG-2026-0027
+layer: TileLangIR pass (tir.transform.Simplify)
+capability: Invalidate a conditional buffer-value assumption after that buffer is written.
+blocked_algo: Inverse-CDF selection subtracts the selected chunk mass and samples its first positive token instead of the requested point.
+evidence:
+  - CI run 47011514086 job 143933358671 passes all three Philox bitwise tests, then categorical sampling returns incorrect and out-of-range tokens. The trace alone does not isolate the damaged stage.
+  - A compiler-only probe of the draw condition under 8df0909 shows Simplify removing the second chunk_id[0] < 0 guard inside an enclosing identical guard, despite a preceding conditional write setting chunk_id[0] to the selected chunk.
+  - A lowered-TIR negative control with 33 rows of weights [0,1,2,3] repeated and u=0.25 returns token 1 for every row. Explicit if/else returns the reference token 17 for every row with identical inputs and aligned output storage.
+  - Run 47026036092 job 143981306957 passes all four draw-stage regressions and the 65536-row categorical distribution test after the rewrite; the combined test script later reaches its 300-second limit without an assertion failure.
+  - docs/Tilelang算子调试指南.md describes comparing TVM IR and MLIR to locate transformations. No mutable-buffer condition restriction is documented in docs/Tilelang.language/条件操作; the limitation is established by the before/after Simplify probe.
+workaround: >-
+  Use mutually exclusive branches on point < chunk_mass to either record the
+  selected chunk or subtract its mass. Do not re-test the mutated chunk_id within
+  the enclosing condition. No additional storage or launch. This fixes the
+  independently reproduced wrong-token path; direct draw-stage and categorical
+  distribution checks pass on device. Remaining suite coverage is pending.
+occurrences: 1
+tasks: [examples-migration-ci-20261203]
+toolchain_stamp: tilelang 8df0909; CANN 8.5.0 A3 CI; local compiler-only x64 wheel, no NPU
+status: open
+created_by: examples-migration-ci-20261203
+last_seen: examples-migration-ci-20261203
+```
+
+### CG-2026-0026
+
+```yaml
+gap_id: CG-2026-0026
+layer: codegen (Developer branch-output collection)
+capability: Preserve a vector result assigned only by vselect inside a conditional branch.
+blocked_algo: Top-P p=1 computes positive-probability support but writes the earlier radix-cutoff mask.
+evidence:
+  - CI run 46837786112 job 143313219938 passes 77 examples; sampling fails its FP16 subnormal-support regression after the direct probability-bit checks pass.
+  - src/target/codegen_npuir_dev.cc LoopCarriedVarCollector::VisitExpr_ handles cmp and arithmetic but omits tl.npuir_select. VisitStmt_(IfThenElseNode) yields only the collected buffers.
+  - Compiler-only reproduction of dd291f9 emits a new hivm.hir.vsel in the p=1 branch but omits that result from scf.yield; the final store uses the pre-branch vsel result instead.
+  - docs/Tilelang.language/条件操作/T.vselect.md specifies Out as the selected output and lists no conditional-region restriction; this limitation is undocumented.
+  - The replacement emits two scalar arith.select operations, one vector vsel, and stores that result inside the finite-maximum branch. The nonfinite branch stores raw input directly; all six FP16/BF16/FP32 compiler probes preserve this dataflow.
+workaround: >-
+  Select the scalar cutoff with T.Select (one for p=1 and INT32_MAX for p=0),
+  then generate the vector mask once. Store within each finite/nonfinite branch
+  so the output need not be carried out of a conditional region. No extra launch,
+  GM scratch or vector buffer; fewer vector selections. Device validation pending.
+occurrences: 1
+tasks: [examples-migration-ci-20261202]
+toolchain_stamp: tilelang dd291f9; CANN 8.5.0 A3 CI; local compiler-only x64 wheel, no NPU
+status: open
+created_by: examples-migration-ci-20261202
+last_seen: examples-migration-ci-20261202
+```
+
+### CG-2026-0025
+
+```yaml
+gap_id: CG-2026-0025
+layer: runtime / vector math (exact exp or division stage not isolated)
+capability: Preserve positive FP32 subnormal softmax probabilities through vector arithmetic.
+blocked_algo: Top-P at p=1 removes a token whose reference probability is positive but subnormal.
+evidence:
+  - CI run 46826829580 job 143276638301 passes 28 sampling tests, then fails the p=1 endpoint at V=32000.
+  - The reference probability for logit -90 is about 1.54e-44, but the generated mask removes it; ordinary probabilities and the earlier FP32 regressions pass.
+  - docs/Tilelang.language/数学操作/T.vexp.md specifies FP32 exp without a subnormal guarantee. Flush-to-zero attribution is an inference from the failing support set; the trace does not distinguish exp from normalization.
+  - A lowered-TIR numerical model with subnormal exp/division/multiplication outputs flushed to zero exposes the same missing support; the compensation restores it without modifying normal probability bit patterns.
+  - Run 46837786112 job 143313219938 passes the FP16 V=513 direct probability-bit support and unchanged-normal-bit assertions after compensation, but the final mask still fails due to CG-2026-0026. Earlier mask-only evidence therefore does not independently prove arithmetic flushing; that attribution remains a hypothesis.
+workaround: >-
+  Preserve the row sum in the existing aligned maximum scratch slot. A separate
+  NPUIR kernel computes exp(delta/2), scales by 2**63, squares and divides by the
+  row sum, then rounds probability*2**149 into integer FP32 subnormal bit patterns.
+  Integer stores avoid floating-point flushing. Replace only zero/subnormal
+  entries; normal probabilities and NaN entries retain their original bits.
+  Cost: one extra kernel launch, bounded UB, one logit read and two int32 accesses
+  per token; no additional full-row GM allocation. Direct FP16 V=513 support and
+  normal-bit preservation pass on device; other dtype/shape validation is pending.
+occurrences: 1
+tasks: [examples-migration-ci-20261202]
+toolchain_stamp: tilelang 5a5b0f1; CANN 8.5.0 A3 CI; no local NPU
+status: open
+created_by: examples-migration-ci-20261202
+last_seen: examples-migration-ci-20261202
+```
+
+### CG-2026-0024
+
+```yaml
+gap_id: CG-2026-0024
+layer: BishengIR / runtime (tail-load padding suspected, not isolated)
+capability: Preserve negative-infinity padding across partial GM-to-UB loads before max reduction.
+blocked_algo: Sampling row maximum of an all-negative-infinity row becomes zero.
+evidence:
+  - CI run 46794476595 job 143167503221 has 77 passing examples; only sampling fails.
+  - The FP16 B=33 V=513 maximum regression matches rows 0 through 31, including NaN and positive infinity; row 32 is all negative infinity but returns zero.
+  - Its last tile copies one element into a prefilled 512-element UB buffer and reduces the entire buffer. Alignment padding being zeroed by the load is a hypothesis; the log does not include per-tile values or backend IR.
+  - docs/Tilelang.language/内存操作/T.copy.md permits partial slices, and docs/Tilelang.language/规约操作/T.reduce.md defines reduction over the input extent; neither documents preservation of DMA padding outside a load slice.
+  - Run 46803073614 job 143196314528 passes FP16 and BF16 B=33 V=513 maximum regressions after explicit masking. FP32 then fails because same-type vcast rint rounds fractional inputs; that API misuse is separate from tail padding.
+  - A local lowered-TIR model that zeros load alignment padding also changes the V=513 softmax denominator; masking post-exp padding to zero restores the independent reference. This model is not a device reproduction.
+workaround: Explicitly select negative infinity for lanes at or beyond count before max reduction; also select zero for post-exp padding before the softmax sum. Each kernel adds one 512-element float32 index buffer (2048 bytes); softmax also adds a 512-element boolean mask. FP16/BF16 maximum checks pass on device; softmax device validation is pending.
+occurrences: 1
+tasks: [examples-migration-ci-20261202]
+toolchain_stamp: tilelang a79c2b1; CANN 8.5.0 A3 CI; no local NPU
+status: open
+created_by: examples-migration-ci-20261202
+last_seen: examples-migration-ci-20261202
+```
+
+### CG-2026-0023
+
+```yaml
+gap_id: CG-2026-0023
+layer: codegen / runtime (scalar GM writeback suspected, not yet isolated)
+capability: Reliable per-row int64 cutoff materialization from scalar radix state.
+blocked_algo: Sampling top-k returns incorrect masks despite correct ordered keys.
+evidence:
+  - CI run 46607240583 job 142506187113 passes W4A8 and RoPE, but fails the six-row BF16 sampling regression.
+  - Its independent key-conversion check passes; cutoff rows 0 and 4 instead contain 72340172838076673 (0x0101010101010101), outside the 16-bit key range.
+  - Expected cutoffs are [49276,32768,65408,65535,49088,16383]; rows 1,2,3,5 match.
+  - The original lowered MLIR ends in a scalar memref.store into adjacent int64 output elements.
+  - docs/Tilelang.language/内存操作/T.copy.md supports explicit UB-to-GM int64 slices; the exact failure mechanism is not documented or proven by the available trace.
+  - CI run 46785152103 job 143136163062 passes the repeated cutoff and special-row Top-K regressions with aligned output slots, plus grouped GEMM.
+  - The same run fails BF16 Min-P with large mask differences; its shared row-maximum producer still uses adjacent scalar float32 GM stores. Applying the same staging workaround there is a hypothesis pending device validation, not a confirmed diagnosis.
+  - Run 46794476595 matches the first 32 maximum rows but returns zero for an all-negative-infinity tail row (CG-2026-0024). Aligned writeback alone is therefore insufficient; the BF16 Min-P case is not reached because pytest stops at that regression.
+  - Run 47011514086 passes Philox bitwise checks but fails categorical token bounds. Parts, Accepted and Tokens still use adjacent scalar GM stores. The same writeback hazard is suspected, not proven by this trace; CG-2026-0027 independently explains another wrong-token path. Apply aligned slots to these three outputs and add stage-specific sum, acceptance and token assertions for device diagnosis.
+workaround: >-
+  Materialize every cutoff via T.copy from a four-element UB buffer into a separate
+  32-byte row slot. Consumers read lane zero. Cost is 24 additional scratch bytes
+  per row; cutoff regressions now pass on device. Apply the same layout to row
+  maxima using eight float32 lanes (28 additional scratch bytes per row), and
+  update both Min-P and Top-P consumers. Add repeated maximum checks, including
+  NaN/infinity propagation, a 33-row loop tail and the failing BF16 manifest shape;
+  maximum validation is pending. The original six/33-row cutoff checks remain.
+  Draw state now uses eight-lane float32/int32 slots, adding 28 bytes per partial
+  sum, acceptance count and output token; compact public outputs are materialized
+  from lane zero. Twelve compiler probes contain no scalar GM store, and 22 TIR
+  stage checks pass; draw-stage device validation remains pending.
+occurrences: 1
+tasks: [examples-migration-ci-20261201]
+toolchain_stamp: tilelang 8c922e4; CANN 8.5.0 A3 CI; no local NPU
+status: open
+created_by: examples-migration-ci-20261201
+last_seen: examples-migration-ci-20261202
+```
+
+### CG-2026-0021
+
+```yaml
+gap_id: CG-2026-0021
+layer: codegen
+capability: Unsigned byte to signed wider integer conversion preserves the wrong sign in NPUIR.
+blocked_algo: W4A8 scale bytes above 127 produce negative lookup indices and an NPU UB address exception.
+evidence:
+  - CI run 46425753252 job 141875132960 aborts in _make_dequant on the first NPU tail test; odd-numbered blocks report UB address out of bounds.
+  - The fixture gives odd-numbered weight rows negative FP8 scales, whose byte encodings have the high bit set.
+  - src/target/codegen_npuir_api.cc VisitExpr_(CastNode) selects ExtSIOp for a wider signed destination even when the source is uint8.
+  - Local compiler reproduction emits arith.extsi i8 to i32 for GS; TIR Simplify removes the modulo 256 because its input is declared uint8.
+  - Explicit int8 storage and a conditional addition of 256 survive TIR lowering and generate valid MLIR.
+workaround: View scale bytes as int8 and recover the unsigned code in an int32 UB scalar before table lookup; one scalar comparison and conditional addition per 128 weights.
+occurrences: 1
+tasks: [examples-migration-ci-20261201]
+toolchain_stamp: tilelang 0275ec1; CANN 8.5.0 A3 CI; local compiler-only reproduction with the existing x64 wheel, no local NPU
+status: open
+created_by: examples-migration-ci-20261201
+last_seen: examples-migration-ci-20261201
+```
+
 ### CG-2026-0022
 
 ```yaml
@@ -102,8 +267,8 @@ last_seen: tileops-pr81-topk-stage2-20261130
 ```yaml
 gap_id: CG-2026-0019
 layer: codegen
-capability: Developer codegen does not lower scalar tir.bitwise_or in boolean conditions.
-blocked_algo: Windowed TopK key masking using the Python bitwise-or operator crashes during codegen.
+capability: Expert and Developer codegen do not lower scalar tir.bitwise_and/or in boolean conditions.
+blocked_algo: Windowed TopK, grouped GEMM routing and sampling masks using Python bitwise operators crash during codegen.
 evidence:
   - CI run 46365891885, job 141673391488, test_device_keys[1] exits with SIGSEGV in device_codegen.
   - The same run's x64 wheel reproduces the crash without an NPU during target.build.tilelang_npuir_dev.
@@ -111,13 +276,24 @@ evidence:
   - src/target/codegen_npuir_dev.cc VisitExpr_(CallNode) has no tir.bitwise_or case and returns an empty mlir::Value.
   - VisitStmt_(IfThenElseNode) passes that empty condition to scf::IfOp; the native stack ends in mlir::detail::OperandStorage.
   - VisitExpr_(OrNode) implements logical or; replacing the condition operator generates MLIR successfully for length 1.
-workaround: Use logical or for boolean conditions; no additional kernel launch or tensor storage.
-occurrences: 1
-tasks: [tileops-pr81-topk-ci-20261130]
-toolchain_stamp: tilelang cf585b6bb7a8b3e33f514f36d62c2979aee05c63; CI x64 wheel; local compiler-only reproduction without CANN or NPU
-status: open
+  - CI run 46415305427, job 141839476760 crashes in Expert grouped GEMM and Developer top-p mask codegen.
+  - The grouped GEMM condition lowers to tir.bitwise_and; the top-p condition lowers to tir.bitwise_or.
+  - Local compiler-only comparison generates MLIR for both kernels after replacing those conditions with logical and/or.
+  - src/target/codegen_npuir_api.cc also has no scalar tir.bitwise_and/or cases; both codegen files are unchanged between the reproduced CI wheel and commit 1058f5d.
+workaround: Use logical and/or for boolean conditions; no additional kernel launch or tensor storage.
+occurrences: 2
+tasks: [tileops-pr81-topk-ci-20261130, examples-migration-ci-20261130]
+toolchain_stamp: tilelang 1058f5d4b05ddf5bdcb5ec22a4847a722bce2a6c; CI aarch64 logs and existing x64 compiler wheel; local compiler-only reproduction without CANN or NPU
+status: recurring
+proposal: >-
+  Add scalar tir.bitwise_and/or handling to Expert and Developer CallNode codegen
+  using arith.andi/ori, and diagnose unsupported value-producing calls before
+  constructing MLIR with an empty operand. Add compiler regressions for the two
+  boolean conditions. This addresses three observed native-crash sites across
+  TopK key masking, grouped GEMM routing and top-p filtering; no performance
+  benefit has been measured. No external issue has been filed.
 created_by: tileops-pr81-topk-ci-20261130
-last_seen: tileops-pr81-topk-ci-20261130
+last_seen: examples-migration-ci-20261130
 ```
 
 ### CG-2026-0018

@@ -128,11 +128,16 @@ def run_example(rel_path: str, base_dir: Path, device_id: int, timeout: int = 30
             if proc.stderr:
                 output += f"\n--- stderr ---\n{proc.stderr.rstrip()}"
             return RunResult(rel_path, "FAILED", duration, output, device_id)
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as exc:
         duration = time.time() - start
-        return RunResult(
-            rel_path, "TIMEOUT", duration, f"Exceeded {timeout}s", device_id
-        )
+        output = f"Exceeded {timeout}s"
+        for label, captured in (("stdout", exc.stdout), ("stderr", exc.stderr)):
+            if captured:
+                # TimeoutExpired may retain bytes even with text=True.
+                if isinstance(captured, bytes):
+                    captured = captured.decode(errors="replace")
+                output += f"\n--- {label} before timeout ---\n{captured.rstrip()}"
+        return RunResult(rel_path, "TIMEOUT", duration, output, device_id)
     except Exception as e:
         duration = time.time() - start
         return RunResult(rel_path, "ERROR", duration, str(e), device_id)

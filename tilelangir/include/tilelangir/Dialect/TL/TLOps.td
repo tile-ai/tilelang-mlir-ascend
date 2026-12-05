@@ -347,6 +347,8 @@ def TL_CosOp : TL_UnaryOp<"cos"> {
     Destination-style vector cos: out = cos(src).
     Lowers to hivm.hir.vcos.
   }];
+  let assemblyFormat =
+      "`ins` `(` $src `)` `outs` `(` $dst `)` attr-dict `:` type($src)";
 }
 
 
@@ -372,6 +374,8 @@ def TL_ReduceOp : TL_Op<"reduce", [
 def TL_LnOp : TL_UnaryOp<"ln"> {
   let summary = "Elementwise natural logarithm of a tile buffer";
   let description = [{ Destination-style vector ln: out = ln(src). Lowers to hivm.hir.vln, which requires f16/f32 operands. }];
+  let assemblyFormat =
+      "`ins` `(` $src `)` `outs` `(` $dst `)` attr-dict `:` type($src)";
 }
 
 def TL_SetFlagOp : TL_Op<"set_flag", []> {
@@ -409,11 +413,15 @@ def TL_WaitFlagOp : TL_Op<"wait_flag", []> {
 def TL_ExpOp : TL_UnaryOp<"exp"> {
   let summary = "Elementwise exponential of a tile buffer";
   let description = [{ Destination-style vector exp: out = exp(src). Lowers to hivm.hir.vexp, which requires f16/f32 operands. }];
+  let assemblyFormat =
+      "`ins` `(` $src `)` `outs` `(` $dst `)` attr-dict `:` type($src)";
 }
 
 def TL_RecOp : TL_UnaryOp<"rec"> {
   let summary = "Elementwise reciprocal of a tile buffer";
   let description = [{ Destination-style vector reciprocal: out = 1 / src. Lowers to hivm.hir.vrec, which requires f16/f32 operands. }];
+  let assemblyFormat =
+      "`ins` `(` $src `)` `outs` `(` $dst `)` attr-dict `:` type($src)";
 }
 
 def TL_AtomicAddOp : TL_Op<"atomic_add", [
@@ -493,21 +501,29 @@ def TL_PadOp : TL_Op<"pad", [MemoryEffects<[MemRead, MemWrite]>,
 def TL_RsqrtOp : TL_UnaryOp<"rsqrt"> {
   let summary = "Elementwise reciprocal square root of a tile buffer";
   let description = [{ Destination-style vector rsqrt: out = 1 / sqrt(src). Lowers to hivm.hir.vrsqrt, which requires f16/f32 operands. }];
+  let assemblyFormat =
+      "`ins` `(` $src `)` `outs` `(` $dst `)` attr-dict `:` type($src)";
 }
 
 def TL_SqrtOp : TL_UnaryOp<"sqrt"> {
   let summary = "Elementwise square root of a tile buffer";
   let description = [{ Destination-style vector sqrt: out = sqrt(src). Lowers to hivm.hir.vsqrt, which requires f16/f32 operands. }];
+  let assemblyFormat =
+      "`ins` `(` $src `)` `outs` `(` $dst `)` attr-dict `:` type($src)";
 }
 
 def TL_AbsOp : TL_UnaryOp<"abs"> {
   let summary = "Elementwise absolute value of a tile buffer";
   let description = [{ Destination-style vector abs: out = abs(src). Lowers to hivm.hir.vabs. }];
+  let assemblyFormat =
+      "`ins` `(` $src `)` `outs` `(` $dst `)` attr-dict `:` type($src)";
 }
 
 def TL_NotOp : TL_UnaryOp<"not"> {
   let summary = "Elementwise logical/bitwise not of a tile buffer";
   let description = [{ Destination-style vector not: out = not(src). Lowers to hivm.hir.vnot. }];
+  let assemblyFormat =
+      "`ins` `(` $src `)` `outs` `(` $dst `)` attr-dict `:` type($src)";
 }
 
 def TL_FlipOp : TL_Op<"flip", [

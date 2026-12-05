@@ -599,6 +599,32 @@ def TL_ReshapeOp : TL_Op<"reshape", [Pure]> {
   let hasVerifier = 1;
 }
 
+def TL_DotOp : TL_Op<"dot", [
+    MemoryEffects<[MemRead, MemWrite]>
+]> {
+  let summary = "Matrix multiply-accumulate of two tile buffers";
+  let description = [{
+    Destination-style matmul: c = (init_condition ? 0 : c) + a @ b, with an
+    optional transpose of a and/or b applied before multiplication.
+    a, b and c must be rank-2 memrefs sharing one element type; their shapes
+    are NOT required to match each other (A is MxK, B is KxN, C is MxN,
+    subject to a_transpose/b_transpose), unlike the elementwise ops.
+
+    Example:
+      tl.dot ins(%a, %b, %true) outs(%c)
+        : memref<128x64xf16>, memref<64x256xf16>, memref<128x256xf32>
+  }];
+  let arguments = (ins
+    AnyMemRef:$a,
+    AnyMemRef:$b,
+    AnyMemRef:$c,
+    I1:$init_condition
+  );
+  let assemblyFormat =
+    "`ins` `(` $a `,` $b `,` $init_condition `)` `outs` `(` $c `)` attr-dict "
+    "`:` type($a) `,` type($b) `,` type($c)";
+  let hasVerifier = 1;
+}
 
 #endif // TILELANGIR_DIALECT_TL_TLOPS_TD
 

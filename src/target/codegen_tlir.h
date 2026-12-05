@@ -93,6 +93,7 @@ private:
   void EmitConcat(const CallNode *op);
   void EmitArange(const CallNode *op);
   mlir::Value ToIndex(mlir::Value v);
+  void EmitDot(const CallNode *op);
   template <typename TLOpT, typename NpuirOpT>
   void EmitBinary(const CallNode *op);
   void EmitPipeBarrier(const CallNode *op);

@@ -353,6 +353,17 @@ void CodeGenTileLangTLIR::EmitFlip(const CallNode *op) {
                                       GetBufferValue(flip.src),
                                       GetBufferValue(flip.dst), flip.axis);
 }
+void CodeGenTileLangTLIR::EmitDot(const CallNode *op) {
+  tvm::tl::NpuirDot dot(op->args, vmap_);
+  mlir::Value init_condition = VisitExpr(dot.initC);
+  auto dotOp = builder_.create<::mlir::tl::DotOp>(
+      builder_.getUnknownLoc(), GetBufferValue(dot.src0),
+      GetBufferValue(dot.src1), GetBufferValue(dot.dst), init_condition);
+  if (dot.a_transpose)
+    dotOp->setAttr("a_transpose", builder_.getUnitAttr());
+  if (dot.b_transpose)
+    dotOp->setAttr("b_transpose", builder_.getUnitAttr());
+}
 
 template <typename TLOpT, typename NpuirOpT>
 void CodeGenTileLangTLIR::EmitBinary(const CallNode *op) {
@@ -780,6 +791,10 @@ mlir::Value CodeGenTileLangTLIR::VisitExpr_(const CallNode *op) {
   }
   if (op->op.same_as(Op::Get("tl.npuir_and"))) {
     EmitBinary<::mlir::tl::AndOp, tvm::tl::NpuirAnd>(op);
+    return {};
+  }
+  if (op->op.same_as(Op::Get("tl.npuir_dot"))) {
+    EmitDot(op);
     return {};
   }
   LOG(FATAL) << "CodeGenTileLangTLIR: unsupported call " << op->op;

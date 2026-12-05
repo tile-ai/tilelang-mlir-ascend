@@ -15,6 +15,7 @@
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/Func/Transforms/FuncConversions.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
+#include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Pass/PassManager.h"
@@ -354,6 +355,47 @@ struct ConvertFlip : public OpConversionPattern<tl::FlipOp> {
                   ConversionPatternRewriter &rewriter) const override {
     rewriter.replaceOpWithNewOp<hivm::VFlipOp>(
         op, TypeRange{}, adaptor.getSrc(), adaptor.getDst(), adaptor.getAxis());
+    return success();
+  }
+};
+
+struct ConvertDot : public OpConversionPattern<tl::DotOp> {
+  using OpConversionPattern::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(tl::DotOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    Value a = adaptor.getA();
+    Value b = adaptor.getB();
+    Value c = adaptor.getC();
+    auto aType = cast<MemRefType>(a.getType());
+    auto bType = cast<MemRefType>(b.getType());
+
+    bool aTranspose = op->hasAttr("a_transpose");
+    bool bTranspose = op->hasAttr("b_transpose");
+    int64_t mIdx = aTranspose ? 1 : 0;
+    int64_t kAIdx = aTranspose ? 0 : 1;
+    int64_t nIdx = bTranspose ? 0 : 1;
+
+    auto dimValue = [&](Value memref, MemRefType ty, int64_t idx) -> Value {
+      if (ty.isDynamicDim(idx))
+        return rewriter.create<memref::DimOp>(loc, memref, idx);
+      return rewriter.create<arith::ConstantIndexOp>(loc, ty.getDimSize(idx));
+    };
+
+    Value realM = dimValue(a, aType, mIdx);
+    Value realK = dimValue(a, aType, kAIdx);
+    Value realN = dimValue(b, bType, nIdx);
+
+    TypeRange resultTensors = {};
+    Value perChannelBias = nullptr;
+    rewriter.replaceOpWithNewOp<hivm::MmadL1Op>(
+        op, resultTensors, a, b, adaptor.getInitCondition(), realM, realK,
+        realN, c, perChannelBias,
+        op->getAttrOfType<::mlir::UnitAttr>("a_transpose"),
+        op->getAttrOfType<::mlir::UnitAttr>("b_transpose"),
+        /*enable_HF32=*/nullptr);
     return success();
   }
 };
@@ -738,7 +780,7 @@ struct ConvertTLToHIVMPass : impl::ConvertTLToHIVMBase<ConvertTLToHIVMPass> {
       return converter.isLegal(op.getOperandTypes());
     });
 
-        RewritePatternSet patterns(ctx);
+    RewritePatternSet patterns(ctx);
     patterns.add<
         // Memory / data movement
         ConvertAlloc, ConvertCopy, ConvertVBitcast, ConvertReshape,
@@ -771,10 +813,12 @@ struct ConvertTLToHIVMPass : impl::ConvertTLToHIVMBase<ConvertTLToHIVMPass> {
         ConvertUnary<tl::NotOp, hivm::VNotOp>,
         // Reduce
         ConvertReduce,
+        // Matmul
+        ConvertDot,
         // Sync / debug
         ConvertPipeBarrier, ConvertSyncBlockSet, ConvertSyncBlockWait,
-        ConvertSetFlag, ConvertWaitFlag, ConvertPrint>(converter, ctx); 
-    
+        ConvertSetFlag, ConvertWaitFlag, ConvertPrint>(converter, ctx);
+
     populateFunctionOpInterfaceTypeConversionPattern<func::FuncOp>(patterns, converter);
     populateReturnOpTypeConversionPattern(patterns, converter);
 

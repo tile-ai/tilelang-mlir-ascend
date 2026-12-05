@@ -225,19 +225,9 @@ LogicalResult MinOp::verify() {
   return verifyElementwiseBinary(getOperation(), getLhs(), getRhs(), getOut());
 } 
 
-static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
-                                            Value outV) {
-  auto src = llvm::cast<MemRefType>(srcV.getType());
-  auto out = llvm::cast<MemRefType>(outV.getType());
-  if (src.getElementType() != out.getElementType())
-    return op->emitOpError("operand element types must match");
-  if (src.getShape() != out.getShape())
-    return op->emitOpError("operand shapes must match");
-  return success();
-}
 
 LogicalResult AbsOp::verify() {
-  return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
+  return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
 }
 
 LogicalResult VSigmoidOp::verify() {
@@ -245,7 +235,7 @@ LogicalResult VSigmoidOp::verify() {
 }
 
 LogicalResult NotOp::verify() {
-  return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
+  return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
 }
 
 LogicalResult FlipOp::verify() {
@@ -325,16 +315,6 @@ LogicalResult OrOp::verify() {
   return verifyElementwiseBinary(getOperation(), getLhs(), getRhs(), getOut());
 }
 
-static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
-                                            Value dstV) {
-  auto src = llvm::cast<MemRefType>(srcV.getType());
-  auto dst = llvm::cast<MemRefType>(dstV.getType());
-  if (src.getElementType() != dst.getElementType())
-    return op->emitOpError("src and dst element types must match");
-  if (src.getShape() != dst.getShape())
-    return op->emitOpError("src and dst shapes must match");
-  return success();
-}
 
 LogicalResult VReluOp::verify() {
   return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
@@ -343,34 +323,14 @@ LogicalResult AndOp::verify() {
   return verifyElementwiseBinary(getOperation(), getLhs(), getRhs(), getOut());
 }
 
-static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
-                                            Value outV) {
-  auto src = llvm::cast<MemRefType>(srcV.getType());
-  auto out = llvm::cast<MemRefType>(outV.getType());
-  if (src.getElementType() != out.getElementType())
-    return op->emitOpError("operand element types must match");
-  if (src.getShape() != out.getShape())
-    return op->emitOpError("operand shapes must match");
-  return success();
-}
 
 LogicalResult SqrtOp::verify() {
-  return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
+  return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
 }
 
-static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
-                                            Value outV) {
-  auto src = llvm::cast<MemRefType>(srcV.getType());
-  auto out = llvm::cast<MemRefType>(outV.getType());
-  if (src.getElementType() != out.getElementType())
-    return op->emitOpError("operand element types must match");
-  if (src.getShape() != out.getShape())
-    return op->emitOpError("operand shapes must match");
-  return success();
-}
 
 LogicalResult RsqrtOp::verify() {
-  return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
+  return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
 }
 
 LogicalResult PadOp::verify() {
@@ -380,11 +340,6 @@ LogicalResult PadOp::verify() {
     return emitOpError("source and destination element types must match");
   if (src.getRank() != dst.getRank())
     return emitOpError("source and destination ranks must match");
-  if (static_cast<int64_t>(getPermutation().size()) != src.getRank())
-    return emitOpError("permutation size must match operand rank");
-  return success();
-}
-
   int64_t rank = src.getRank();
   llvm::ArrayRef<int64_t> staticLow = getStaticLow();
   llvm::ArrayRef<int64_t> staticHigh = getStaticHigh();
@@ -424,49 +379,19 @@ LogicalResult AtomicAddOp::verify() {
   return success();
 }
 
-static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
-                                            Value outV) {
-  auto src = llvm::cast<MemRefType>(srcV.getType());
-  auto out = llvm::cast<MemRefType>(outV.getType());
-  if (src.getElementType() != out.getElementType())
-    return op->emitOpError("operand element types must match");
-  if (src.getShape() != out.getShape())
-    return op->emitOpError("operand shapes must match");
-  return success();
-}
 
 LogicalResult RecOp::verify() {
-  return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
+  return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
 }
 
-static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
-                                            Value outV) {
-  auto src = llvm::cast<MemRefType>(srcV.getType());
-  auto out = llvm::cast<MemRefType>(outV.getType());
-  if (src.getElementType() != out.getElementType())
-    return op->emitOpError("operand element types must match");
-  if (src.getShape() != out.getShape())
-    return op->emitOpError("operand shapes must match");
-  return success();
-}
 
 LogicalResult ExpOp::verify() {
-  return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
+  return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
 }
 
-static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
-                                            Value outV) {
-  auto src = llvm::cast<MemRefType>(srcV.getType());
-  auto out = llvm::cast<MemRefType>(outV.getType());
-  if (src.getElementType() != out.getElementType())
-    return op->emitOpError("operand element types must match");
-  if (src.getShape() != out.getShape())
-    return op->emitOpError("operand shapes must match");
-  return success();
-}
 
 LogicalResult LnOp::verify() {
-  return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
+  return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
 }
 
 LogicalResult ReduceOp::verify() {
@@ -492,17 +417,42 @@ LogicalResult ReduceOp::verify() {
   return success();
 }
 
-static LogicalResult verifyElementwiseUnary(Operation *op, Value srcV,
-                                            Value outV) {
-  auto src = llvm::cast<MemRefType>(srcV.getType());
-  auto out = llvm::cast<MemRefType>(outV.getType());
-  if (src.getElementType() != out.getElementType())
-    return op->emitOpError("operand element types must match");
-  if (src.getShape() != out.getShape())
-    return op->emitOpError("operand shapes must match");
-  return success();
-}
 
 LogicalResult CosOp::verify() {
-  return verifyElementwiseUnary(getOperation(), getSrc(), getOut());
+  return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
+}
+
+LogicalResult DotOp::verify() {
+  auto a = llvm::cast<MemRefType>(getA().getType());
+  auto b = llvm::cast<MemRefType>(getB().getType());
+  auto c = llvm::cast<MemRefType>(getC().getType());
+  if (a.getRank() != 2 || b.getRank() != 2 || c.getRank() != 2)
+    return emitOpError("a, b and c must be rank-2 memrefs");
+  if (a.getElementType() != b.getElementType() ||
+      a.getElementType() != c.getElementType())
+    return emitOpError("operand element types must match");
+
+  bool aTranspose = (*this)->hasAttr("a_transpose");
+  bool bTranspose = (*this)->hasAttr("b_transpose");
+  int64_t mIdx = aTranspose ? 1 : 0;
+  int64_t kAIdx = aTranspose ? 0 : 1;
+  int64_t kBIdx = bTranspose ? 1 : 0;
+  int64_t nIdx = bTranspose ? 0 : 1;
+
+  int64_t aK = a.getShape()[kAIdx];
+  int64_t bK = b.getShape()[kBIdx];
+  if (!ShapedType::isDynamic(aK) && !ShapedType::isDynamic(bK) && aK != bK)
+    return emitOpError("inner matmul dimension mismatch: a")
+           << (aTranspose ? ".T" : "") << " K=" << aK << ", b"
+           << (bTranspose ? ".T" : "") << " K=" << bK;
+
+  int64_t cM = c.getShape()[0];
+  int64_t cN = c.getShape()[1];
+  int64_t aM = a.getShape()[mIdx];
+  int64_t bN = b.getShape()[nIdx];
+  if (!ShapedType::isDynamic(cM) && !ShapedType::isDynamic(aM) && cM != aM)
+    return emitOpError("c's M dimension does not match a");
+  if (!ShapedType::isDynamic(cN) && !ShapedType::isDynamic(bN) && cN != bN)
+    return emitOpError("c's N dimension does not match b");
+  return success();
 }

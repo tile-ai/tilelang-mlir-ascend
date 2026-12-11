@@ -6,7 +6,7 @@ func.func @elemwise_cos(%gm_a: memref<64xf32, #tl.address_space<gm>>, %gm_b: mem
   %ub_a = tl.alloc : memref<64xf32, #tl.address_space<ub>>
   %ub_b = tl.alloc : memref<64xf32, #tl.address_space<ub>>
   tl.copy %gm_a -> %ub_a : memref<64xf32, #tl.address_space<gm>>, memref<64xf32, #tl.address_space<ub>>
-  tl.cos ins(%ub_a) outs(%ub_b) : memref<64xf32, #tl.address_space<ub>>
+  tl.cos %ub_a, %ub_b : memref<64xf32, #tl.address_space<ub>>
   tl.copy %ub_b -> %gm_b : memref<64xf32, #tl.address_space<ub>>, memref<64xf32, #tl.address_space<gm>>
   return
 }

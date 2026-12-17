@@ -9,8 +9,9 @@
 | trace JSON 的事件数组或 `traceEvents` | 先定位目标 `name/category/pid/tid/args`，读取目标事件及嵌套指标 | 调用实例、事件区间、该事件实际携带的 aicMetric；核内 pipe 需要专门轨迹 |
 | OpBasicInfo / kernel_details / task_time 等 CSV | 按完整 kernel 名及 launch、stream/task 等字段锁定实例 | 核对目标、调用顺序和计时边界；各版本字段可不同 |
 | PipeUtilization、ArithmeticUtilization、Memory/L0/UB、L2Cache、ResourceConflictRatio | 逐文件读取列名、单位、block/sub_block/core 与 AIC/AIV 字段 | 逐核差异、计算/访存/冲突的线索；保持 pass 分离 |
-| PipeTimeline、Occupancy、Roofline 导出 | 匹配版本的官方导出或查看器；有可读 CSV/JSON 时离线分析 | 流水区间、所采核间分布或模型位置，分别说明覆盖 |
-| visualize_data.bin、原始 PROF、DB、私有 JSON 格式 | 保留原始文件与摘要，使用采集版本的官方解析器导出可读证据 | 当前无法解析时列具体缺口；已有表格仍可局部分析 |
+| PipeTimeline、Occupancy、Roofline 导出 | 匹配版本的官方导出或查看器；含 `mark_stamp` `Region<tag>`/`MarkStamp<tag>` 时使用 `ascend950-device-profiling/scripts/parse_mark_stamp.py` | 流水区间、阶段耗时、SCALAR→执行排队延迟、稳态 II、所采核间分布或模型位置，分别说明覆盖 |
+| InstrTimeline（`-g`）与伴随 `.asc` 源码 | 使用 `ascend950-device-profiling/scripts/parse_instr_timeline.py --trace ... --asc ...` 离线聚合 | Top WAIT 阻塞源码行、计算/搬运指令热点与 1024 指令每 pipe 截断覆盖审计 |
+| visualize_data.bin、原始 PROF、DB、私有 JSON 格式 | 保留原始文件与摘要，使用采集版本的官方解析器导出可读证据（含 `Source,PCSampling` 逐行 Stall 视图） | 当前无法解析时列具体缺口；已有表格仍可局部分析 |
 
 字段解释以采集版本的 [msOpProf 数据说明](https://github.com/Ascend/msopprof/blob/master/docs/en/user_guide/msopprof_performance_data.md) 和导出元数据为准。尤其分清 ratio 的 0–1、0–100 与百分数字符串，KB 的换算约定、带宽是 active 还是整个 task 分母、计数是单核还是全芯片。字段相似不自动构成跨版本映射。
 

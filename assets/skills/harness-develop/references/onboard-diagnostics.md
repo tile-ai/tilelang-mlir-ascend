@@ -23,7 +23,9 @@
 | Memory | 启用内存指标；与 Default 合用时其 PMU 需求已有覆盖 |
 | Occupancy | 启用相应 PMU 需求及核间负载分析视图 |
 | Roofline | 启用分析视图，并打开基础 PMU 集合供计算使用 |
-| PipeTimeline | 独立流水采集，并选择 INSTR_PROF_END 动态插桩，不从 PipeUtilization 百分比推导时间线 |
+| PipeTimeline | 独立流水采集，并选择 INSTR_PROF_END 动态插桩，不从 PipeUtilization 百分比推导时间线；在 Ascend950 上原生解码 `mark_stamp<pipe>` 的 `Region<tag>` / `MarkStamp<tag>` |
+| InstrTimeline | 逐指令真实时间戳与 `-g` 源码行调用栈采集；每核每 pipe 上限 1024 指令，**不可与 `PipeTimeline` 同次启用** |
+| Source,PCSampling | 全长度逐源码行指令计数与 Stall 原因采样（输出在 `visualize_data.bin`），需 `-g` 调试信息 |
 
 按指标筛选事件时，工具去重并按预定义分组排列有关联的事件；当前源码的 kernel/range 模式或全 PMU 配置直接使用芯片完整预定义事件表。每组能放多少事件、有效组数与额外插桩轮次由芯片和工具版本决定。预算不能按“指标数”或 `--launch-count` 估算重放次数，也不能承诺少填一个指标就少跑一轮。具体分组见 [defs.h](https://github.com/Ascend/msopprof/blob/master/csrc/op_profiling/common/defs.h)，application 重启和插桩安排见 [DeviceTask](https://github.com/Ascend/msopprof/blob/master/csrc/op_profiling/profiling/device/run/device_task.cpp)。
 
@@ -93,6 +95,14 @@ MSTX 开关的 CLI 拼写随工具版本不同：上例采用 `on/off`；若安�
 - 普通 kernel replay 自带设备内存 Backup/Restore，ReplayOnce 在重放前恢复工具跟踪的内存；应用侧 prepare 不参与内部逐轮重放。不能因此断言原地/原子更新必然不能重放，也不能把该机制当成恢复任意 Python、外部服务或通信状态的保证。核对本版本可跟踪的分配/别名与恢复日志，MC2/LCCL 等路径有不同处理。确有未覆盖状态时才选择已支持的 application replay，由每次应用重建确定性起点，并将重新初始化/JIT 纳入预算。不能盲用 range replay，相关工具/芯片上它与 PipeTimeline、Roofline 等存在组合限制。
 - 重放的缓存状态、采样开销与正式性能协议可能不同。因此这些数据用于解释瓶颈，不取代已冻结的性能分母或整算子耗时，也不把不同 core/pipe 的时间直接相加。
 - tool=0、文件存在、MSTX ID 非零都不是完整采集证明。核对目标命中、所选指标、芯片支持、采集范围与退出/receipt；MSTX 接口可能捕获内部异常并返回无效 ID，helper 会拒绝无效 start ID，结束和数据完整性仍需看日志与产物。
+
+## Ascend950 实卡流水到源码归因（`mark_stamp` / `InstrTimeline` / `Source,PCSampling`）
+
+需要把实卡空泡与阶段耗时直接对应到 TileLang / `.asc` 源码行时，按随包的 [Ascend950 实卡流水与源码归因](../../ascend950-device-profiling/SKILL.md) 执行独立诊断构建与采集：
+
+- **构建隔离**：启用 `-g`（供 `InstrTimeline` / `Source,PCSampling`）或 `ENABLE_MARK_STAMP=1`（供 `PipeTimeline` 区间/单点打标）时，必须记录独立的诊断构建身份；**不得**用插桩或调试构建替代干净无插桩候选的正式性能验收数据。
+- **零屏障打标边界**：热循环内仅对 `PIPE_M`、`PIPE_V`、`PIPE_FIX`、`PIPE_S` 发射 `bisheng::cce::mark_stamp<pipe>`；严禁在稳态循环内对 `PIPE_MTE1/2/3` 打标（编译器会隐式插 `pipe_barrier` 破坏重叠）。上卡前核对导出 `.asc` 中的起止配对次数，并交付伴随的 `stamp_map.json`。
+- **互斥与伴随产物**：`PipeTimeline` 与 `InstrTimeline` 必须分两次 `msprof op` 采集（`msprof_command()` 会主动拒绝混用）；`InstrTimeline` 采集同次须持久化 `kernel.get_kernel_source()` 为 `.asc` 伴随文件，避免 JIT 临时路径清理导致离线无法解析源码行。
 
 ## Python：原生 profiler 采集
 

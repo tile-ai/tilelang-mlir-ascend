@@ -26,6 +26,7 @@
 | 多 GEMM 反向因 `dK/dV` 常驻占满 L0C 被迫用 `64×128` 半宽 MMAD（`aic_mac ~0.94` 但 MFU 卡在 ~82%） | `dk_c/dv_c` 保持常驻 + `QK/dP/dQ` 复用 2 槽 `tmp_c[2]`（256 KiB）+ `dQ` 前置藏于 3 个满 MMAD 后 + L0 奇偶交替 | Ascend950 | [l0c-pingpong-dq-first-128x128-bwd.md](patterns/l0c-pingpong-dq-first-128x128-bwd.md) |
 | GEMM输入复用不足、L1/L0分块与多缓冲预算不清 | 分级K块、容量与版本预算、M/N复用及任务局部性 | Ascend950 | [gemm-hierarchical-tiles-and-task-locality.md](patterns/gemm-hierarchical-tiles-and-task-locality.md) |
 | Cube/Fixpipe交接的软件同步开销与双槽复用 | 输入槽就绪/释放、最终计算与输出的UnitFlag配对 | Ascend950 | [cube-fixpipe-unitflag-buffer-lifetime.md](patterns/cube-fixpipe-unitflag-buffer-lifetime.md) |
+| 实卡空泡与阶段耗时无法对应源码行、CAModel 与真机偏差大 | TileLang 零屏障 `mark_stamp<M/V/FIX/S>` + `PipeTimeline` 测阶段耗时，零改码 `-g` `InstrTimeline` / `Source,PCSampling` 排 Top WAIT `.asc` 源码行 | Ascend950 | [ascend950-pipeline-source-attribution.md](patterns/ascend950-pipeline-source-attribution.md) |
 
 ### 已证伪反例（避免重复踩坑）
 

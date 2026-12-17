@@ -188,6 +188,23 @@ class DiagnosticToolsTest(unittest.TestCase):
         self.assertIn("--launch-skip-before-match=12", argv)
         self.assertFalse(any(arg.startswith("--mstx") for arg in argv))
 
+    def test_msprof_supports_attribution_metrics_and_rejects_pipe_instr_mix(self):
+        instr_argv = diagnostics.msprof_command(
+            ["python3", "worker.py"], kernel_name="kernel",
+            output=self.root, metrics=("InstrTimeline",),
+        )
+        self.assertIn("--aic-metrics=InstrTimeline", instr_argv)
+        pc_argv = diagnostics.msprof_command(
+            ["python3", "worker.py"], kernel_name="kernel",
+            output=self.root, metrics=("Source", "PCSampling"),
+        )
+        self.assertIn("--aic-metrics=Source,PCSampling", pc_argv)
+        with self.assertRaisesRegex(ValueError, "PipeTimeline and InstrTimeline"):
+            diagnostics.msprof_command(
+                ["python3", "worker.py"], kernel_name="kernel",
+                output=self.root, metrics=("PipeTimeline", "InstrTimeline"),
+            )
+
     def test_artifact_inventory_is_relative_hashed_and_rejects_links(self):
         (self.root / "trace.json").write_text("synthetic")
         records = diagnostics.artifact_index(self.root)

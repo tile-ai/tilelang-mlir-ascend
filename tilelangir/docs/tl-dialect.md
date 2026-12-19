@@ -8,6 +8,8 @@ expert-mode elementwise add/sub/mul/div/max/min/verf: parse/print, TIR → TLIR 
 expert-mode elementwise add/sub/mul/div/max/min and pad: parse/print, TIR → TLIR import, and
 expert-mode elementwise add/sub/mul/div/max/min/flip: parse/print, TIR → TLIR import, and
 expert-mode elementwise add/sub/mul/div/max/min and concat: parse/print, TIR → TLIR import, and
+expert-mode elementwise add/sub/mul/div/max/min and gemm-style matrix
+multiply (`tl.dot`): parse/print, TIR → TLIR import, and
 `tilelangir-convert-tl-to-hivm`.
 
 ## Attributes
@@ -45,6 +47,7 @@ expert-mode elementwise add/sub/mul/div/max/min and concat: parse/print, TIR →
 | `tl.pad` | Destination-style pad along one dimension (`AttrSizedOperandSegments`; static amounts in `static_low`/`static_high`, dynamic amounts via `low`/`high` operands) |
 | `tl.flip` | Destination-style flip along `axis` |
 | `tl.concat` | Destination-style concat of variadic tile buffers along a static axis |
+| `tl.dot` | Matrix multiply (`c = c + a * b`, or `c = a * b` when the init condition operand is true) |
 
 ```mlir
 func.func @elemwise_add(%gm_a: memref<64xf32, #tl.address_space<gm>>,
@@ -62,10 +65,33 @@ func.func @elemwise_add(%gm_a: memref<64xf32, #tl.address_space<gm>>,
 }
 ```
 
+`tl.dot` takes the two input matrices, a boolean init-condition operand (true
+means overwrite the output, false means accumulate into it), and writes into
+an output matrix, typically allocated in the `l0` address space (HIVM's
+accumulator space):
+
+```mlir
+func.func @gemm(%gm_a: memref<32x16xf32, #tl.address_space<gm>>,
+                %gm_b: memref<16x64xf32, #tl.address_space<gm>>,
+                %gm_c: memref<32x64xf32, #tl.address_space<gm>>)
+    attributes {tl.core_type = #tl.core_type<aiv>} {
+  %ub_a = tl.alloc : memref<32x16xf32, #tl.address_space<ub>>
+  %ub_b = tl.alloc : memref<16x64xf32, #tl.address_space<ub>>
+  %l0_c = tl.alloc : memref<32x64xf32, #tl.address_space<l0>>
+  tl.copy %gm_a -> %ub_a : memref<32x16xf32, #tl.address_space<gm>>, memref<32x16xf32, #tl.address_space<ub>>
+  tl.copy %gm_b -> %ub_b : memref<16x64xf32, #tl.address_space<gm>>, memref<16x64xf32, #tl.address_space<ub>>
+  %true = arith.constant true
+  tl.dot ins(%ub_a, %ub_b, %true) outs(%l0_c) : memref<32x16xf32, #tl.address_space<ub>>, memref<16x64xf32, #tl.address_space<ub>>, memref<32x64xf32, #tl.address_space<l0>>
+  tl.copy %l0_c -> %gm_c : memref<32x64xf32, #tl.address_space<l0>>, memref<32x64xf32, #tl.address_space<gm>>
+  return
+}
+```
+
 Round-trip:
 
 ```bash
 tilelangir-opt tilelangir/test/Dialect/TL/alloc-copy-add.mlir
+tilelangir-opt tilelangir/test/Dialect/TL/dot.mlir
 ```
 
 Lower to HIVM (expert-mode add subset: `memref.alloc` / `memref.copy` / `hivm.hir.vadd`):
@@ -100,6 +126,13 @@ Lower to HIVM (expert-mode pad subset: `memref.alloc` / `memref.copy` / `hivm.hi
 ```bash
 tilelangir-opt --tilelangir-convert-tl-to-hivm \
   tilelangir/test/Dialect/TL/alloc-copy-pad.mlir
+```
+Lower `tl.dot` to HIVM (`memref.alloc` / `memref.copy` / `hivm.hir.mmadL1`, M/K/N
+read from the operand memref shapes):
+
+```bash
+tilelangir-opt --tilelangir-convert-tl-to-hivm \
+  tilelangir/test/Conversion/TLToHIVM/dot.mlir
 ```
 
 This pass does not inject HACC / FFTS / workspace ABI.

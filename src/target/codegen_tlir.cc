@@ -82,6 +82,8 @@ CodeGenTileLangTLIR::ScopeToAddressSpace(const std::string &scope) {
     return ::mlir::tl::AddressSpace::L0B;
   if (scope == "wmma.accumulator")
     return ::mlir::tl::AddressSpace::L0C;
+  if (scope == "local.fragment")
+    return ::mlir::tl::AddressSpace::L0C;
   return ::mlir::tl::AddressSpace::UB;
 }
 

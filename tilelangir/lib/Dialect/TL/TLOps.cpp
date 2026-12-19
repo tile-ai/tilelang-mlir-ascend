@@ -29,6 +29,14 @@ LogicalResult CopyOp::verify() {
   return success();
 }
 
+LogicalResult LoadND2NZOp::verify() {
+  auto src = llvm::cast<MemRefType>(getSource().getType());
+  auto dst = llvm::cast<MemRefType>(getDestination().getType());
+  if (src.getElementType() != dst.getElementType())
+    return emitOpError("source and destination element types must match");
+  return success();
+}
+
 LogicalResult VBitcastOp::verify() {
   auto src = llvm::cast<MemRefType>(getSource().getType());
   auto res = llvm::cast<MemRefType>(getResult().getType());

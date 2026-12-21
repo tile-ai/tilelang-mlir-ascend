@@ -1,5 +1,7 @@
 name: Test NPUIR Wheel
 
+# Validation run: production feds read-only cache mount (2026-12-21).
+
 on:
   workflow_call:
     inputs:

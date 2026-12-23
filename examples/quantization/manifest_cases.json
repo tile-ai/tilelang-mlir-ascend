@@ -1,0 +1,663 @@
+{
+  "source_commit": "8febb6ed996312fead8b566c9fa87d3fa789b066",
+  "source_path": "src/tileops/manifest/spec/quantization.yaml",
+  "cases": [
+    {
+      "op": "INT8QuantPerTensorFwdOp",
+      "label": "llama-8b-prefill",
+      "shape": [
+        4096,
+        4096
+      ],
+      "dtype": "float16"
+    },
+    {
+      "op": "INT8QuantPerTensorFwdOp",
+      "label": "llama-8b-prefill",
+      "shape": [
+        4096,
+        4096
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "INT8QuantPerTensorFwdOp",
+      "label": "llama-8b-decode",
+      "shape": [
+        32,
+        4096
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "INT8QuantPerTensorFwdOp",
+      "label": "qwen3-32b-prefill",
+      "shape": [
+        8192,
+        5120
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "INT8QuantPerTensorFwdOp",
+      "label": "qwen3-32b-prefill",
+      "shape": [
+        8192,
+        5120
+      ],
+      "dtype": "float32"
+    },
+    {
+      "op": "INT8QuantPerTensorFwdOp",
+      "label": "gpt-oss-20b-decode",
+      "shape": [
+        17,
+        2880
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "INT8QuantPerTensorFwdOp",
+      "label": "gpt-oss-20b-prefill",
+      "shape": [
+        3000,
+        2880
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "INT8QuantPerTensorFwdOp",
+      "label": "odd-hidden-prefill",
+      "shape": [
+        1000,
+        4099
+      ],
+      "dtype": "float16"
+    },
+    {
+      "op": "INT8QuantPerChannelFwdOp",
+      "label": "llama-8b-mlp-up",
+      "shape": [
+        14336,
+        4096
+      ],
+      "dtype": "float16"
+    },
+    {
+      "op": "INT8QuantPerChannelFwdOp",
+      "label": "llama-8b-mlp-up",
+      "shape": [
+        14336,
+        4096
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "INT8QuantPerChannelFwdOp",
+      "label": "llama-70b-mlp-down",
+      "shape": [
+        8192,
+        28672
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "INT8QuantPerChannelFwdOp",
+      "label": "qwen3-32b-o-proj",
+      "shape": [
+        5120,
+        8192
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "INT8QuantPerChannelFwdOp",
+      "label": "qwen3-32b-o-proj",
+      "shape": [
+        5120,
+        8192
+      ],
+      "dtype": "float32"
+    },
+    {
+      "op": "INT8QuantPerChannelFwdOp",
+      "label": "gpt-oss-20b-mlp-up",
+      "shape": [
+        5760,
+        2880
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "INT8QuantPerChannelFwdOp",
+      "label": "ragged-k",
+      "shape": [
+        3000,
+        4099
+      ],
+      "dtype": "float16"
+    },
+    {
+      "op": "INT8QuantPerChannelFwdOp",
+      "label": "ragged-k-few-rows",
+      "shape": [
+        17,
+        4099
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "INT8QuantPerBlockFwdOp",
+      "label": "ds-v3-prefill",
+      "shape": [
+        4096,
+        7168
+      ],
+      "dtype": "float16"
+    },
+    {
+      "op": "INT8QuantPerBlockFwdOp",
+      "label": "ds-v3-prefill",
+      "shape": [
+        4096,
+        7168
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "INT8QuantPerBlockFwdOp",
+      "label": "ds-v3-decode",
+      "shape": [
+        64,
+        7168
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "INT8QuantPerBlockFwdOp",
+      "label": "qwen3-235b-prefill",
+      "shape": [
+        4096,
+        4096
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "INT8QuantPerBlockFwdOp",
+      "label": "qwen3-235b-prefill",
+      "shape": [
+        4096,
+        4096
+      ],
+      "dtype": "float32"
+    },
+    {
+      "op": "INT8QuantPerBlockFwdOp",
+      "label": "ds-v3-decode-few-tokens",
+      "shape": [
+        17,
+        7168
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "INT8QuantPerBlockFwdOp",
+      "label": "gpt-oss-20b-prefill",
+      "shape": [
+        3000,
+        2880
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "INT8QuantPerBlockFwdOp",
+      "label": "ragged-k",
+      "shape": [
+        1000,
+        4099
+      ],
+      "dtype": "float16"
+    },
+    {
+      "op": "INT8DequantPerTensorFwdOp",
+      "label": "llama-8b-prefill",
+      "shape": [
+        4096,
+        4096
+      ],
+      "out_dtype": "bfloat16"
+    },
+    {
+      "op": "INT8DequantPerTensorFwdOp",
+      "label": "llama-8b-decode",
+      "shape": [
+        32,
+        4096
+      ],
+      "out_dtype": "bfloat16"
+    },
+    {
+      "op": "INT8DequantPerTensorFwdOp",
+      "label": "qwen3-32b-prefill",
+      "shape": [
+        8192,
+        5120
+      ],
+      "out_dtype": "float16"
+    },
+    {
+      "op": "INT8DequantPerTensorFwdOp",
+      "label": "qwen3-32b-prefill",
+      "shape": [
+        8192,
+        5120
+      ],
+      "out_dtype": "float32"
+    },
+    {
+      "op": "INT8DequantPerTensorFwdOp",
+      "label": "gpt-oss-prefill",
+      "shape": [
+        3000,
+        2880
+      ],
+      "out_dtype": "bfloat16"
+    },
+    {
+      "op": "INT8DequantPerTensorFwdOp",
+      "label": "ragged-k",
+      "shape": [
+        1000,
+        4099
+      ],
+      "out_dtype": "float32"
+    },
+    {
+      "op": "INT8DequantPerTensorFwdOp",
+      "label": "ragged-k-few-rows",
+      "shape": [
+        17,
+        4099
+      ],
+      "out_dtype": "float16"
+    },
+    {
+      "op": "INT8DequantPerChannelFwdOp",
+      "label": "llama-8b-mlp-up",
+      "shape": [
+        14336,
+        4096
+      ],
+      "out_dtype": "bfloat16"
+    },
+    {
+      "op": "INT8DequantPerChannelFwdOp",
+      "label": "llama-8b-mlp-up",
+      "shape": [
+        14336,
+        4096
+      ],
+      "out_dtype": "float16"
+    },
+    {
+      "op": "INT8DequantPerChannelFwdOp",
+      "label": "llama-70b-mlp-down",
+      "shape": [
+        8192,
+        28672
+      ],
+      "out_dtype": "bfloat16"
+    },
+    {
+      "op": "INT8DequantPerChannelFwdOp",
+      "label": "llama-8b-mlp-down",
+      "shape": [
+        4096,
+        14336
+      ],
+      "out_dtype": "float32"
+    },
+    {
+      "op": "INT8DequantPerChannelFwdOp",
+      "label": "gpt-oss-20b-mlp-up",
+      "shape": [
+        5760,
+        2880
+      ],
+      "out_dtype": "bfloat16"
+    },
+    {
+      "op": "INT8DequantPerChannelFwdOp",
+      "label": "ragged-k",
+      "shape": [
+        3000,
+        4099
+      ],
+      "out_dtype": "float16"
+    },
+    {
+      "op": "INT8DequantPerChannelFwdOp",
+      "label": "ragged-k-few-rows",
+      "shape": [
+        17,
+        4099
+      ],
+      "out_dtype": "bfloat16"
+    },
+    {
+      "op": "INT8DequantPerBlockFwdOp",
+      "label": "ds-v3-prefill",
+      "shape": [
+        4096,
+        7168
+      ],
+      "out_dtype": "bfloat16"
+    },
+    {
+      "op": "INT8DequantPerBlockFwdOp",
+      "label": "ds-v3-decode",
+      "shape": [
+        64,
+        7168
+      ],
+      "out_dtype": "bfloat16"
+    },
+    {
+      "op": "INT8DequantPerBlockFwdOp",
+      "label": "qwen3-235b-prefill",
+      "shape": [
+        4096,
+        4096
+      ],
+      "out_dtype": "float16"
+    },
+    {
+      "op": "INT8DequantPerBlockFwdOp",
+      "label": "gpt-oss-prefill",
+      "shape": [
+        3000,
+        2880
+      ],
+      "out_dtype": "bfloat16"
+    },
+    {
+      "op": "INT8DequantPerBlockFwdOp",
+      "label": "ragged-k",
+      "shape": [
+        1000,
+        4099
+      ],
+      "out_dtype": "float32"
+    },
+    {
+      "op": "INT8DequantPerBlockFwdOp",
+      "label": "ragged-k-few-rows",
+      "shape": [
+        17,
+        4099
+      ],
+      "out_dtype": "float16"
+    },
+    {
+      "op": "SmoothQuantFwdOp",
+      "label": "llama-8b-prefill",
+      "shape": [
+        4096,
+        4096
+      ],
+      "dtype": "float16"
+    },
+    {
+      "op": "SmoothQuantFwdOp",
+      "label": "llama-8b-prefill",
+      "shape": [
+        4096,
+        4096
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "SmoothQuantFwdOp",
+      "label": "llama-8b-decode",
+      "shape": [
+        32,
+        4096
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "SmoothQuantFwdOp",
+      "label": "llama-70b-prefill",
+      "shape": [
+        4096,
+        8192
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "SmoothQuantFwdOp",
+      "label": "gpt-oss-20b-prefill",
+      "shape": [
+        3000,
+        2880
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "SmoothQuantFwdOp",
+      "label": "ragged-k",
+      "shape": [
+        1000,
+        4099
+      ],
+      "dtype": "float16"
+    },
+    {
+      "op": "SmoothQuantFwdOp",
+      "label": "ragged-k-decode",
+      "shape": [
+        17,
+        4099
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "INT4QuantPerGroupFwdOp",
+      "label": "llama-8b-mlp-up",
+      "shape": [
+        14336,
+        4096
+      ],
+      "dtype": "float16",
+      "group_size": 128
+    },
+    {
+      "op": "INT4QuantPerGroupFwdOp",
+      "label": "llama-8b-q-proj",
+      "shape": [
+        4096,
+        4096
+      ],
+      "dtype": "float16",
+      "group_size": 64
+    },
+    {
+      "op": "INT4QuantPerGroupFwdOp",
+      "label": "llama-70b-mlp-down",
+      "shape": [
+        8192,
+        28672
+      ],
+      "dtype": "float16",
+      "group_size": 128
+    },
+    {
+      "op": "INT4QuantPerGroupFwdOp",
+      "label": "qwen3-32b-o-proj",
+      "shape": [
+        5120,
+        8192
+      ],
+      "dtype": "float16",
+      "group_size": 128
+    },
+    {
+      "op": "INT4QuantPerGroupFwdOp",
+      "label": "qwen2-7b-mlp-up",
+      "shape": [
+        18944,
+        3584
+      ],
+      "dtype": "float16",
+      "group_size": 128
+    },
+    {
+      "op": "INT4QuantPerGroupFwdOp",
+      "label": "qwen2-7b-mlp-down",
+      "shape": [
+        3584,
+        18944
+      ],
+      "dtype": "float16",
+      "group_size": 128
+    },
+    {
+      "op": "INT4QuantPerGroupFwdOp",
+      "label": "opt-13b-mlp-up",
+      "shape": [
+        20480,
+        5120
+      ],
+      "dtype": "float16",
+      "group_size": 64
+    },
+    {
+      "op": "INT4QuantPerGroupFwdOp",
+      "label": "llama-8b-mlp-up-chan",
+      "shape": [
+        14336,
+        4096
+      ],
+      "dtype": "float16",
+      "group_size": 4096
+    },
+    {
+      "op": "FP8QuantPerBlockFwdOp",
+      "label": "ds-v3-mlp-down",
+      "shape": [
+        7168,
+        18432
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "FP8QuantPerBlockFwdOp",
+      "label": "ds-v3-expert-gate-up",
+      "shape": [
+        4096,
+        7168
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "FP8QuantPerBlockFwdOp",
+      "label": "ds-v3-expert-gate-up",
+      "shape": [
+        4096,
+        7168
+      ],
+      "dtype": "float32"
+    },
+    {
+      "op": "FP8QuantPerBlockFwdOp",
+      "label": "qwen3-235b-qkv",
+      "shape": [
+        9216,
+        4096
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "FP8QuantPerBlockFwdOp",
+      "label": "qwen3-235b-qkv",
+      "shape": [
+        9216,
+        4096
+      ],
+      "dtype": "float16"
+    },
+    {
+      "op": "FP8QuantPerBlockFwdOp",
+      "label": "gpt-oss-expert-down",
+      "shape": [
+        2880,
+        2880
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "FP8QuantPerBlockFwdOp",
+      "label": "ragged-k",
+      "shape": [
+        1000,
+        4099
+      ],
+      "dtype": "float16"
+    },
+    {
+      "op": "FP8QuantFwdOp",
+      "label": "kv-index-8k",
+      "shape": [
+        1,
+        8192,
+        1,
+        64
+      ],
+      "dtype": "float16"
+    },
+    {
+      "op": "FP8QuantFwdOp",
+      "label": "kv-index-8k",
+      "shape": [
+        1,
+        8192,
+        1,
+        64
+      ],
+      "dtype": "bfloat16"
+    },
+    {
+      "op": "FP8QuantFwdOp",
+      "label": "kv-index-4k",
+      "shape": [
+        1,
+        4096,
+        1,
+        128
+      ],
+      "dtype": "float32"
+    },
+    {
+      "op": "FP8QuantFwdOp",
+      "label": "kv-index-context-chunk",
+      "shape": [
+        1,
+        3072,
+        1,
+        128
+      ],
+      "dtype": "float16"
+    },
+    {
+      "op": "FP8QuantFwdOp",
+      "label": "kv-index-context-chunk",
+      "shape": [
+        1,
+        3072,
+        1,
+        128
+      ],
+      "dtype": "bfloat16"
+    }
+  ]
+}

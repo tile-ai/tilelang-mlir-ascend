@@ -782,6 +782,14 @@ mlir::Value CodeGenTileLangTLIR::VisitExpr_(const CallNode *op) {
     EmitBinary<::mlir::tl::AndOp, tvm::tl::NpuirAnd>(op);
     return {};
   }
+  if (op->op.same_as(Op::Get("tl.npuir_vsin"))) {
+    EmitUnaryVariadic<::mlir::tl::SinOp, tvm::tl::NpuirVSin>(op);
+    return {};
+  }
+  if (op->op.same_as(Op::Get("tl.npuir_vtanh"))) {
+    EmitUnaryVariadic<::mlir::tl::TanhOp, tvm::tl::NpuirVTanh>(op);
+    return {};
+  }
   LOG(FATAL) << "CodeGenTileLangTLIR: unsupported call " << op->op;
   return {};
 }

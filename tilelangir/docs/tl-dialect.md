@@ -45,6 +45,7 @@ expert-mode elementwise add/sub/mul/div/max/min and concat: parse/print, TIR →
 | `tl.pad` | Destination-style pad along one dimension (`AttrSizedOperandSegments`; static amounts in `static_low`/`static_high`, dynamic amounts via `low`/`high` operands) |
 | `tl.flip` | Destination-style flip along `axis` |
 | `tl.concat` | Destination-style concat of variadic tile buffers along a static axis |
+| `tl.c2d_im2col` | 2D image-to-column rearrangement: windowed img slice -> col buffer (no GEMM/conv) |
 
 ```mlir
 func.func @elemwise_add(%gm_a: memref<64xf32, #tl.address_space<gm>>,
@@ -175,3 +176,34 @@ A pure view op (not destination-passing like tl.add/tl.cast): `%view = tl.reshap
 src and result share element type and total element count but may differ in
 shape/rank. Lowers directly to `memref.reinterpret_cast` with contiguous
 strides computed from the result shape -- no HIVM hardware op is involved.
+
+### `tl.c2d_im2col`
+
+`tl.c2d_im2col` is a DMA-style data-layout transform that rearranges a
+windowed slice of an image buffer into a column buffer. This is purely the
+img -> col rearrangement (matching CUDA's `tl.c2d_im2col` semantics); it
+does not perform any GEMM/convolution itself.
+
+```mlir
+tl.c2d_im2col %img, %col, %nhw_step, %c_step
+  {kernel = 3 : i64, stride = 1 : i64, dilation = 1 : i64, pad = 1 : i64}
+  : memref<1x224x224x64xf16>, memref<9x64xf16>
+```
+
+Ascend hardware has no standalone im2col instruction (only a fused conv
+instruction), so unlike most TL ops there is no existing HIVM op to target.
+The `TLToHIVM` lowering (`ConvertIm2Col` in `ConvertTLToHIVM.cpp`) instead
+unrolls the `kernel x kernel` loop at compile time: for each `(kh, kw)`
+kernel position it emits a bounds-checked `scf.if`/`else` -- in-bounds
+copies the corresponding img window into the col buffer via
+`memref.subview` + `memref.copy`, out-of-bounds zero-fills via `scf.for` +
+`memref.store`. `stride` is read but currently unused (the caller is
+expected to already fold stride into `nhw_step`).
+
+Round-trip and conversion tests:
+
+```bash
+tilelangir-opt tilelangir/test/Dialect/TL/im2col.mlir
+tilelangir-opt --tilelangir-convert-tl-to-hivm \
+  tilelangir/test/Conversion/TLToHIVM/im2col.mlir
+```

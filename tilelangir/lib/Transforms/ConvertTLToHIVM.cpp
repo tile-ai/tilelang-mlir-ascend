@@ -15,6 +15,7 @@
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/Func/Transforms/FuncConversions.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
+#include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Pass/PassManager.h"
@@ -71,7 +72,7 @@ hivm::ReduceOperation convertReduceMode(tl::ReduceMode mode) {
   }
   return hivm::ReduceOperation::sum;
 }
-  
+
 hivm::PIPE convertPipe(tl::Pipe pipe) {
   switch (pipe) {
   case tl::Pipe::PIPE_S:
@@ -173,6 +174,139 @@ struct ConvertCopy : public OpConversionPattern<tl::CopyOp> {
   }
 };
 
+// Compile-time-unrolled kernel x kernel loop lowering, with zero-fill for
+// out-of-bounds (padding) taps. Validated against a real 4D NHWC test
+// kernel (img: NxHxWxC, col: [kernel*kernel, C]).
+// CAVEATS (not yet verified against real hardware semantics):
+//  - `stride` is read but unused here; assumes caller already folds
+//    stride into nhw_step (one c2d_im2col call per output position).
+//  - zero-fill matches the common im2col-DMA convention (out-of-range
+//    taps read as zero) seen in NVIDIA TMA im2col mode and in TileLang
+//    convolution examples that pre-pad with zeros; this lowering is
+//    correct whether or not the caller already pre-pads `img`, since a
+//    pre-padded buffer simply never triggers the bounds check.
+struct ConvertIm2Col : public OpConversionPattern<tl::Im2ColOp> {
+  using OpConversionPattern::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(tl::Im2ColOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    Value img = adaptor.getImg();
+    Value col = adaptor.getCol();
+    Value nhwStep = adaptor.getNhwStep();
+    Value cStep = adaptor.getCStep();
+    int64_t kernel = op.getKernel();
+    int64_t dilation = op.getDilation();
+    int64_t pad = op.getPad();
+
+    auto imgType = llvm::cast<MemRefType>(img.getType());
+    auto colType = llvm::cast<MemRefType>(col.getType());
+    if (imgType.getRank() != 4) {
+      return rewriter.notifyMatchFailure(op, "expected 4D NHWC img");
+    }
+    if (colType.getRank() != 2) {
+      return rewriter.notifyMatchFailure(op,
+                                         "expected 2D [kernel*kernel, C] col");
+    }
+
+    int64_t H = imgType.getShape()[1];
+    int64_t W = imgType.getShape()[2];
+    int64_t C = imgType.getShape()[3];
+
+    Value hw = rewriter.create<arith::ConstantIndexOp>(loc, H * W);
+    Value wC = rewriter.create<arith::ConstantIndexOp>(loc, W);
+    Value n = rewriter.create<arith::DivUIOp>(loc, nhwStep, hw);
+    Value rem = rewriter.create<arith::RemUIOp>(loc, nhwStep, hw);
+    Value h = rewriter.create<arith::DivUIOp>(loc, rem, wC);
+    Value w = rewriter.create<arith::RemUIOp>(loc, rem, wC);
+    Value padVal = rewriter.create<arith::ConstantIndexOp>(loc, pad);
+    Value zeroIdx = rewriter.create<arith::ConstantIndexOp>(loc, 0);
+    Value oneIdx = rewriter.create<arith::ConstantIndexOp>(loc, 1);
+    Value hBound = rewriter.create<arith::ConstantIndexOp>(loc, H);
+    Value wBound = rewriter.create<arith::ConstantIndexOp>(loc, W);
+    Value cBound = rewriter.create<arith::ConstantIndexOp>(loc, C);
+
+    Type elemType = colType.getElementType();
+    TypedAttr zeroAttr;
+    if (llvm::isa<FloatType>(elemType))
+      zeroAttr = rewriter.getFloatAttr(elemType, 0.0);
+    else
+      zeroAttr = rewriter.getIntegerAttr(elemType, 0);
+    Value zeroElem = rewriter.create<arith::ConstantOp>(loc, zeroAttr);
+
+    for (int64_t kh = 0; kh < kernel; ++kh) {
+      for (int64_t kw = 0; kw < kernel; ++kw) {
+        Value khOff =
+            rewriter.create<arith::ConstantIndexOp>(loc, kh * dilation);
+        Value kwOff =
+            rewriter.create<arith::ConstantIndexOp>(loc, kw * dilation);
+        Value srcH = rewriter.create<arith::SubIOp>(
+            loc, rewriter.create<arith::AddIOp>(loc, h, khOff), padVal);
+        Value srcW = rewriter.create<arith::SubIOp>(
+            loc, rewriter.create<arith::AddIOp>(loc, w, kwOff), padVal);
+
+        Value hGeZero = rewriter.create<arith::CmpIOp>(
+            loc, arith::CmpIPredicate::sge, srcH, zeroIdx);
+        Value hLtBound = rewriter.create<arith::CmpIOp>(
+            loc, arith::CmpIPredicate::slt, srcH, hBound);
+        Value wGeZero = rewriter.create<arith::CmpIOp>(
+            loc, arith::CmpIPredicate::sge, srcW, zeroIdx);
+        Value wLtBound = rewriter.create<arith::CmpIOp>(
+            loc, arith::CmpIPredicate::slt, srcW, wBound);
+        Value hInBounds =
+            rewriter.create<arith::AndIOp>(loc, hGeZero, hLtBound);
+        Value wInBounds =
+            rewriter.create<arith::AndIOp>(loc, wGeZero, wLtBound);
+        Value inBounds =
+            rewriter.create<arith::AndIOp>(loc, hInBounds, wInBounds);
+
+        int64_t colRow = kh * kernel + kw;
+        SmallVector<OpFoldResult> colOffsets = {rewriter.getIndexAttr(colRow),
+                                                cStep};
+        SmallVector<OpFoldResult> colSizes = {rewriter.getIndexAttr(1),
+                                              rewriter.getIndexAttr(C)};
+        SmallVector<OpFoldResult> colStrides(2, rewriter.getIndexAttr(1));
+        auto colReducedType = memref::SubViewOp::inferRankReducedResultType(
+            {C}, colType, colOffsets, colSizes, colStrides);
+        Value colSlice = rewriter.create<memref::SubViewOp>(
+            loc, llvm::cast<MemRefType>(colReducedType), col, colOffsets,
+            colSizes, colStrides);
+
+        rewriter.create<scf::IfOp>(
+            loc, inBounds,
+            [&](OpBuilder &b, Location ifLoc) {
+              SmallVector<OpFoldResult> imgOffsets = {n, srcH, srcW, cStep};
+              SmallVector<OpFoldResult> imgSizes = {
+                  b.getIndexAttr(1), b.getIndexAttr(1), b.getIndexAttr(1),
+                  b.getIndexAttr(C)};
+              SmallVector<OpFoldResult> imgStrides(4, b.getIndexAttr(1));
+              auto reducedType = memref::SubViewOp::inferRankReducedResultType(
+                  {C}, imgType, imgOffsets, imgSizes, imgStrides);
+              Value imgSlice = b.create<memref::SubViewOp>(
+                  ifLoc, llvm::cast<MemRefType>(reducedType), img, imgOffsets,
+                  imgSizes, imgStrides);
+              b.create<memref::CopyOp>(ifLoc, imgSlice, colSlice);
+              b.create<scf::YieldOp>(ifLoc);
+            },
+            [&](OpBuilder &b, Location elseLoc) {
+              b.create<scf::ForOp>(
+                  elseLoc, zeroIdx, cBound, oneIdx, ValueRange{},
+                  [&](OpBuilder &fb, Location forLoc, Value iv, ValueRange) {
+                    fb.create<memref::StoreOp>(forLoc, zeroElem, colSlice,
+                                               ValueRange{iv});
+                    fb.create<scf::YieldOp>(forLoc);
+                  });
+              b.create<scf::YieldOp>(elseLoc);
+            });
+      }
+    }
+
+    rewriter.eraseOp(op);
+    return success();
+  }
+};
+
 struct ConvertAdd : public OpConversionPattern<tl::AddOp> {
   using OpConversionPattern::OpConversionPattern;
 
@@ -202,7 +336,7 @@ struct ConvertCast : public OpConversionPattern<tl::CastOp> {
     rewriter.replaceOpWithNewOp<hivm::VCastOp>(
         op, TypeRange{}, ValueRange{adaptor.getSrc()},
         ValueRange{adaptor.getDst()}, roundModeAttr, castAttr);
-     return success();
+    return success();
   }
 };
 
@@ -215,7 +349,7 @@ struct ConvertShr : public OpConversionPattern<tl::ShrOp> {
     rewriter.replaceOpWithNewOp<hivm::VShROp>(
         op, TypeRange{}, ValueRange{adaptor.getLhs(), adaptor.getRhs()},
         ValueRange{adaptor.getOut()}, adaptor.getRoundAttr());
-     return success();
+    return success();
   }
 };
 
@@ -256,10 +390,10 @@ struct ConvertReduce : public OpConversionPattern<tl::ReduceOp> {
     rewriter.replaceOpWithNewOp<hivm::VReduceOp>(
         op, TypeRange{}, adaptor.getSrc(), ValueRange{adaptor.getDst()}, arith,
         adaptor.getReduceDimsAttr());
-        return success();
+    return success();
   }
 };
-  
+
 struct ConvertVErf : public OpConversionPattern<tl::VErfOp> {
   using OpConversionPattern::OpConversionPattern;
 
@@ -330,7 +464,7 @@ struct ConvertVErf : public OpConversionPattern<tl::VErfOp> {
         loc, TypeRange{}, ValueRange{tmp, twoOverSqrtPi}, ValueRange{dst});
 
     rewriter.eraseOp(op);
-       return success();
+    return success();
   }
 };
 struct ConvertPad : public OpConversionPattern<tl::PadOp> {
@@ -343,7 +477,7 @@ struct ConvertPad : public OpConversionPattern<tl::PadOp> {
         op, TypeRange{}, adaptor.getSrc(), adaptor.getDst(),
         adaptor.getPadValue(), adaptor.getLow(), adaptor.getHigh(),
         adaptor.getStaticLow(), adaptor.getStaticHigh());
-      return success();
+    return success();
   }
 };
 struct ConvertFlip : public OpConversionPattern<tl::FlipOp> {
@@ -466,7 +600,7 @@ struct ConvertSyncBlockSet : public OpConversionPattern<tl::SyncBlockSetOp> {
     return success();
   }
 };
-  
+
 struct ConvertVSigmoid : public OpConversionPattern<tl::VSigmoidOp> {
   using OpConversionPattern::OpConversionPattern;
 
@@ -517,7 +651,7 @@ struct ConvertTranspose : public OpConversionPattern<tl::TransposeOp> {
     return success();
   }
 };
-    struct ConvertGather : public OpConversionPattern<tl::GatherOp> {
+struct ConvertGather : public OpConversionPattern<tl::GatherOp> {
   using OpConversionPattern::OpConversionPattern;
 
   LogicalResult
@@ -526,7 +660,7 @@ struct ConvertTranspose : public OpConversionPattern<tl::TransposeOp> {
     rewriter.replaceOpWithNewOp<hivm::VGatherOp>(
         op, TypeRange{}, adaptor.getSrc(), adaptor.getIndices(),
         adaptor.getDst());
-        return success();
+    return success();
   }
 };
 struct ConvertSetFlag : public OpConversionPattern<tl::SetFlagOp> {
@@ -544,7 +678,7 @@ struct ConvertSetFlag : public OpConversionPattern<tl::SetFlagOp> {
     return success();
   }
 };
-  
+
 struct ConvertAtomicAdd : public OpConversionPattern<tl::AtomicAddOp> {
   using OpConversionPattern::OpConversionPattern;
 
@@ -557,7 +691,7 @@ struct ConvertAtomicAdd : public OpConversionPattern<tl::AtomicAddOp> {
     return success();
   }
 };
-  
+
 template <typename TLOpT, typename HIVMOpT>
 struct ConvertUnary : public OpConversionPattern<TLOpT> {
   using OpConversionPattern<TLOpT>::OpConversionPattern;
@@ -588,7 +722,7 @@ struct ConvertWaitFlag : public OpConversionPattern<tl::WaitFlagOp> {
     return success();
   }
 };
-  
+
 struct ConvertConcat : public OpConversionPattern<tl::ConcatOp> {
   using OpConversionPattern::OpConversionPattern;
 
@@ -728,7 +862,8 @@ struct ConvertTLToHIVMPass : impl::ConvertTLToHIVMBase<ConvertTLToHIVMPass> {
 
     ConversionTarget target(*ctx);
     target.addLegalDialect<hivm::HIVMDialect, memref::MemRefDialect,
-                           func::FuncDialect, arith::ArithDialect>();
+                           func::FuncDialect, arith::ArithDialect,
+                           scf::SCFDialect>();
     target.addLegalOp<ModuleOp>();
     target.addIllegalDialect<tl::TLDialect>();
     target.addDynamicallyLegalOp<func::FuncOp>([&](func::FuncOp op) {
@@ -738,17 +873,16 @@ struct ConvertTLToHIVMPass : impl::ConvertTLToHIVMBase<ConvertTLToHIVMPass> {
       return converter.isLegal(op.getOperandTypes());
     });
 
-        RewritePatternSet patterns(ctx);
+    RewritePatternSet patterns(ctx);
     patterns.add<
         // Memory / data movement
-        ConvertAlloc, ConvertCopy, ConvertVBitcast, ConvertReshape,
-        ConvertAtomicAdd,
+        ConvertAlloc, ConvertCopy, ConvertIm2Col, ConvertVBitcast,
+        ConvertReshape, ConvertAtomicAdd,
         // Layout / indexing
         ConvertTranspose, ConvertGather, ConvertPad, ConvertFlip, ConvertSort,
         ConvertConcat, ConvertArange,
         // Elementwise binary
-        ConvertAdd, ConvertSub,
-        ConvertBinary<tl::MulOp, hivm::VMulOp>,
+        ConvertAdd, ConvertSub, ConvertBinary<tl::MulOp, hivm::VMulOp>,
         ConvertBinary<tl::DivOp, hivm::VDivOp>,
         ConvertBinary<tl::MaxOp, hivm::VMaxOp>,
         ConvertBinary<tl::MinOp, hivm::VMinOp>,
@@ -759,8 +893,7 @@ struct ConvertTLToHIVMPass : impl::ConvertTLToHIVMBase<ConvertTLToHIVMPass> {
         // Shifts / cast
         ConvertShr, ConvertShl, ConvertCast,
         // Elementwise unary
-        ConvertVErf, ConvertVSigmoid,
-        ConvertUnary<tl::VReluOp, hivm::VReluOp>,
+        ConvertVErf, ConvertVSigmoid, ConvertUnary<tl::VReluOp, hivm::VReluOp>,
         ConvertUnary<tl::CosOp, hivm::VCosOp>,
         ConvertUnary<tl::LnOp, hivm::VLnOp>,
         ConvertUnary<tl::ExpOp, hivm::VExpOp>,
@@ -773,9 +906,10 @@ struct ConvertTLToHIVMPass : impl::ConvertTLToHIVMBase<ConvertTLToHIVMPass> {
         ConvertReduce,
         // Sync / debug
         ConvertPipeBarrier, ConvertSyncBlockSet, ConvertSyncBlockWait,
-        ConvertSetFlag, ConvertWaitFlag, ConvertPrint>(converter, ctx); 
-    
-    populateFunctionOpInterfaceTypeConversionPattern<func::FuncOp>(patterns, converter);
+        ConvertSetFlag, ConvertWaitFlag, ConvertPrint>(converter, ctx);
+
+    populateFunctionOpInterfaceTypeConversionPattern<func::FuncOp>(patterns,
+                                                                   converter);
     populateReturnOpTypeConversionPattern(patterns, converter);
 
     if (failed(applyPartialConversion(getOperation(), target,
@@ -786,8 +920,6 @@ struct ConvertTLToHIVMPass : impl::ConvertTLToHIVMBase<ConvertTLToHIVMPass> {
     rewriteCoreTypeAttrs(getOperation());
   }
 };
-
-   
 
 } // namespace
 

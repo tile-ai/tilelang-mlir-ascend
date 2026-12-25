@@ -29,6 +29,29 @@ def TL_CopyOp : TL_Op<"copy", [MemoryEffects<[MemRead, MemWrite]>]> {
   let hasVerifier = 1;
 }
 
+def TL_Im2ColOp : TL_Op<"c2d_im2col", [MemoryEffects<[MemRead, MemWrite]>]> {
+  let summary = "2D image-to-column data rearrangement (im2col)";
+  let description = [{
+    DMA-style data-layout transform that rearranges a windowed slice of an
+    image buffer into a column buffer. This is purely the img -> col
+    rearrangement (matching CUDA's tl.c2d_im2col semantics); it does not
+    perform any GEMM/convolution itself.
+    Example:
+      tl.c2d_im2col %img, %col, %nhw_step, %c_step
+        <kernel = 3 : i64, stride = 1 : i64, dilation = 1 : i64, pad = 1 : i64>
+        : memref<1x224x224x64xf16>, memref<9x64xf16>
+  }];
+  let arguments = (ins AnyMemRef:$img, AnyMemRef:$col,
+                   Index:$nhw_step, Index:$c_step,
+                   I64Attr:$kernel, I64Attr:$stride,
+                   I64Attr:$dilation, I64Attr:$pad);
+  let assemblyFormat = [{
+    $img `,` $col `,` $nhw_step `,` $c_step attr-dict
+    `:` type($img) `,` type($col)
+  }];
+  let hasVerifier = 1;
+}
+
 def TL_VBitcastOp : TL_Op<"vbitcast", [MemoryEffects<[MemRead]>]> {
   let summary = "Reinterpret the bits of a tile buffer as a different element type";
   let description = [{
@@ -157,7 +180,7 @@ def TL_CastOp : TL_Op<"cast", [
       "`ins` `(` $src `)` `outs` `(` $dst `)` `round_mode` `(` $round_mode `)` attr-dict `:` type($src) `,` type($dst)";
   let hasVerifier = 1;
 }
-  
+
 def TL_ShrOp : TL_Op<"shr", [
     MemoryEffects<[MemRead, MemWrite]>,
     AllTypesMatch<["lhs", "rhs", "out"]>
@@ -340,7 +363,7 @@ def TL_VReluOp : TL_UnaryOp<"vrelu"> {
       tl.vrelu %src, %dst : memref<64xf32>
   }];
 }
- 
+
 def TL_CosOp : TL_UnaryOp<"cos"> {
   let summary = "Elementwise cosine of a tile buffer";
   let description = [{
@@ -453,8 +476,8 @@ def TL_VErfOp : TL_Op<"verf", [
     let assemblyFormat =
       "`ins` `(` $src `)` `outs` `(` $dst `)` attr-dict `:` type($src)";
   let hasVerifier = 1;
-}  
- 
+}
+
 def TL_PadOp : TL_Op<"pad", [MemoryEffects<[MemRead, MemWrite]>,
     AttrSizedOperandSegments]> {
   let summary = "Pad a tile buffer along one dimension";
@@ -564,7 +587,7 @@ def TL_PowOp : TL_BinaryOp<"pow"> {
   let summary = "Elementwise power of two tile buffers";
   let description = [{ Destination-style vector pow: out = pow(lhs, rhs). Lowers to hivm.hir.vpow, which requires i32 operands. }];
 }
-  
+
 def TL_XorOp : TL_BinaryOp<"xor"> {
   let summary = "Elementwise bitwise XOR of two tile buffers";
   let description = [{ Destination-style vector xor: out = lhs ^ rhs. }];
@@ -574,7 +597,7 @@ def TL_OrOp : TL_BinaryOp<"or"> {
   let summary = "Elementwise bitwise OR of two tile buffers";
   let description = [{ Destination-style vector or: out = lhs | rhs. }];
 }
-  
+
 def TL_AndOp : TL_BinaryOp<"and"> {
   let summary = "Elementwise bitwise AND of two tile buffers";
   let description = [{ Destination-style vector and: out = lhs & rhs. }];
@@ -601,4 +624,3 @@ def TL_ReshapeOp : TL_Op<"reshape", [Pure]> {
 
 
 #endif // TILELANGIR_DIALECT_TL_TLOPS_TD
-

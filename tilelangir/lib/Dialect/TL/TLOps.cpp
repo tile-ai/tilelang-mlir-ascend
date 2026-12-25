@@ -29,6 +29,18 @@ LogicalResult CopyOp::verify() {
   return success();
 }
 
+// Minimal for now: only element-type agreement is checked. Shape/rank
+// constraints (img vs col) are intentionally left unchecked until a
+// real test kernel confirms the expected layout (see ConvertIm2Col's
+// stub-lowering comment in ConvertTLToHIVM.cpp for the same caveat).
+LogicalResult Im2ColOp::verify() {
+  auto img = llvm::cast<MemRefType>(getImg().getType());
+  auto col = llvm::cast<MemRefType>(getCol().getType());
+  if (img.getElementType() != col.getElementType())
+    return emitOpError("img and col element types must match");
+  return success();
+}
+
 LogicalResult VBitcastOp::verify() {
   auto src = llvm::cast<MemRefType>(getSource().getType());
   auto res = llvm::cast<MemRefType>(getResult().getType());

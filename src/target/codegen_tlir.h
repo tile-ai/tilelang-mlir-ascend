@@ -74,7 +74,9 @@ private:
   mlir::MemRefType AllocToMemRefType(const AllocateNode *op);
   mlir::Value GetBufferValue(const Buffer &buffer);
   mlir::Attribute AddressSpaceAttr(mlir::tl::AddressSpace space);
+  mlir::Value GetVarValue(const Var &var);
   void EmitCopy(const CallNode *op);
+  void EmitIm2Col(const CallNode *op);
   void EmitAdd(const CallNode *op);
   void EmitTranspose(const CallNode *op);
   void EmitGather(const CallNode *op);

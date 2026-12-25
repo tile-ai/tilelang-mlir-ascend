@@ -186,6 +186,17 @@ NpuirNd2nz::NpuirNd2nz(Array<PrimExpr> args, BufferMap vmap) {
   dst_continuous = args[2].as<Bool>().value();
 }
 
+NpuirC2DIm2Col::NpuirC2DIm2Col(Array<PrimExpr> args) {
+  img_var = GetVarFromAccessPtr(args[0]);
+  col_var = GetVarFromAccessPtr(args[1]);
+  nhw_step = args[2];
+  c_step = args[3];
+  kernel = args[4].as<IntImm>().value()->value;
+  stride = args[5].as<IntImm>().value()->value;
+  dilation = args[6].as<IntImm>().value()->value;
+  pad = args[7].as<IntImm>().value()->value;
+}
+
 NpuirNz2nd::NpuirNz2nd(Array<PrimExpr> args, BufferMap vmap) {
   Array<Range> rgs[2];
   Buffer bf[2];

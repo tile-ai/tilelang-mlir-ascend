@@ -179,6 +179,25 @@ public:
   Array<Range> src_range, dst_range;
 };
 
+// Lightweight arg-parser for tl.c2d_im2col, used only by the Ascend TLIR
+// codegen path (src/target/codegen_tlir.cc). The CUDA-only Conv2DIm2ColOp
+// Operator (src/op/bulk_copy.h) owns the "tl.c2d_im2col" Op registration
+// and its Hopper-TMA Lower(); this struct re-parses the same call args
+// for the Ascend side and is intentionally NOT an Operator subclass.
+class NpuirC2DIm2Col {
+public:
+  // No BufferMap needed: the Ascend TLIR codegen's vmap_ is not
+  // populated for this path (confirmed empirically -- even top-level
+  // PrimFunc params aren't resolvable through it here), so this parses
+  // only the raw Vars from the access_ptr calls; the codegen resolves
+  // them to mlir::Value directly via its own var_map_.
+  NpuirC2DIm2Col(Array<PrimExpr> args);
+
+  Var img_var, col_var;
+  PrimExpr nhw_step, c_step;
+  int64_t kernel, stride, dilation, pad;
+};
+
 /// HIVM data copy operation from L1 to Global Memory with NZ2ND conversion.
 class NpuirNz2nd : public Operator {
 public:

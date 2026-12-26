@@ -168,7 +168,7 @@ void CodeGenTileLangTLIR::EmitGather(const CallNode *op) {
   builder_.create<::mlir::tl::GatherOp>(
       builder_.getUnknownLoc(), GetBufferValue(gather.src),
       GetBufferValue(gather.indices), GetBufferValue(gather.dst));
-}  
+}
 void CodeGenTileLangTLIR::EmitSort(const CallNode *op) {
   tvm::tl::NpuirSort sort(op->args, vmap_);
   builder_.create<::mlir::tl::SortOp>(
@@ -213,7 +213,7 @@ void CodeGenTileLangTLIR::EmitPrintBuf(const CallNode *op) {
       builder_.getUnknownLoc(), GetBufferValue(print.src),
       builder_.getStringAttr(print.prefix), builder_.getBoolAttr(print.hex));
 }
-  
+
 void CodeGenTileLangTLIR::EmitSub(const CallNode *op) {
   tvm::tl::NpuirSub sub(op->args, vmap_);
   ICHECK(sub.Src0().IsTensor() && sub.Src1().IsTensor() && sub.Dst().IsTensor())
@@ -282,8 +282,8 @@ void CodeGenTileLangTLIR::EmitSyncBlock(const CallNode *op) {
       pipeAttr, flagIdAttr);
   builder_.create<::mlir::tl::SyncBlockWaitOp>(builder_.getUnknownLoc(),
                                                pipeAttr, flagIdAttr);
-}                                          
-                                               
+}
+
 mlir::Value CodeGenTileLangTLIR::EmitBitcast(const CallNode *op) {
   tvm::tl::NpuirBitcast bitcast(op->args, vmap_);
 
@@ -346,7 +346,7 @@ void CodeGenTileLangTLIR::EmitPad(const CallNode *op) {
   builder_.create<::mlir::tl::PadOp>(loc, src, dst, pad_value, low, high,
                                      builder_.getDenseI64ArrayAttr(pad.s_low),
                                      builder_.getDenseI64ArrayAttr(pad.s_high));
- }
+}
 void CodeGenTileLangTLIR::EmitFlip(const CallNode *op) {
   tvm::tl::NpuirFlip flip(op->args, vmap_);
   builder_.create<::mlir::tl::FlipOp>(builder_.getUnknownLoc(),
@@ -378,8 +378,8 @@ void CodeGenTileLangTLIR::EmitVRelu(const CallNode *op) {
   builder_.create<::mlir::tl::VReluOp>(builder_.getUnknownLoc(),
                                        GetBufferValue(relu.src),
                                        GetBufferValue(relu.dst));
-  }                                     
-                                       
+}
+
 mlir::tl::ReduceMode
 CodeGenTileLangTLIR::StringToReduceMode(const std::string &mode) {
   if (mode == "sum")
@@ -618,14 +618,14 @@ mlir::Value CodeGenTileLangTLIR::VisitExpr_(const CallNode *op) {
     EmitTranspose(op);
     return {};
   }
-  
+
   if (op->op.same_as(Op::Get("tl.npuir_gather"))) {
     EmitGather(op);
-     return {};
+    return {};
   }
   if (op->op.same_as(Op::Get("tl.npuir_sort"))) {
     EmitSort(op);
-      return {};
+    return {};
   }
   if (op->op.same_as(Op::Get("tl.npuir_cast"))) {
     EmitCast(op);
@@ -633,19 +633,19 @@ mlir::Value CodeGenTileLangTLIR::VisitExpr_(const CallNode *op) {
   }
   if (op->op.same_as(Op::Get("tl.npuir_shr"))) {
     EmitShr(op);
-      return {};
+    return {};
   }
   if (op->op.same_as(Op::Get("tl.npuir_shl"))) {
     EmitShl(op);
-      return {};
+    return {};
   }
-  if (op->op.same_as(Op::Get("tl.npuir_debug_print_var"))) { 
+  if (op->op.same_as(Op::Get("tl.npuir_debug_print_var"))) {
     EmitPrintVar(op);
     return {};
   }
-  if (op->op.same_as(Op::Get("tl.npuir_debug_print_buffer_value"))) { 
+  if (op->op.same_as(Op::Get("tl.npuir_debug_print_buffer_value"))) {
     EmitPrintBuf(op);
-      return {};
+    return {};
   }
   if (op->op.same_as(Op::Get("tl.npuir_sub"))) {
     EmitSub(op);
@@ -656,11 +656,11 @@ mlir::Value CodeGenTileLangTLIR::VisitExpr_(const CallNode *op) {
   }
   if (op->op.same_as(Op::Get("tl.npuir_verf"))) {
     EmitVErf(op);
-     return {};
+    return {};
   }
   if (op->op.same_as(Op::Get("tl.npuir_pad"))) {
     EmitPad(op);
-     return {};
+    return {};
   }
   if (op->op.same_as(Op::Get("tl.npuir_flip"))) {
     EmitFlip(op);
@@ -701,7 +701,7 @@ mlir::Value CodeGenTileLangTLIR::VisitExpr_(const CallNode *op) {
   if (op->op.same_as(Op::Get("tl.npuir_sigmoid"))) {
     EmitVSigmoid(op);
     return {};
-  }    
+  }
   if (op->op.same_as(Op::Get("tl.npuir_relu"))) {
     EmitVRelu(op);
     return {};

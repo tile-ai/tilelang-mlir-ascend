@@ -600,5 +600,21 @@ def TL_ReshapeOp : TL_Op<"reshape", [Pure]> {
 }
 
 
+def TL_SinOp : TL_UnaryOp<"sin"> {
+  let summary = "Elementwise sine of a tile buffer";
+  let description = [{
+    Destination-style vector sin: out = sin(src).
+    Lowers to hivm.hir.vsin.
+  }];
+}
+
+def TL_TanhOp : TL_UnaryOp<"tanh"> {
+  let summary = "Elementwise hyperbolic tangent of a tile buffer";
+  let description = [{
+    Destination-style vector tanh: out = tanh(src).
+    Lowers to hivm.hir.vtanh.
+  }];
+}
+
 #endif // TILELANGIR_DIALECT_TL_TLOPS_TD
 

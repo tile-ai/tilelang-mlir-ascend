@@ -769,6 +769,8 @@ struct ConvertTLToHIVMPass : impl::ConvertTLToHIVMBase<ConvertTLToHIVMPass> {
         ConvertUnary<tl::SqrtOp, hivm::VSqrtOp>,
         ConvertUnary<tl::AbsOp, hivm::VAbsOp>,
         ConvertUnary<tl::NotOp, hivm::VNotOp>,
+        ConvertUnary<tl::SinOp, hivm::VSinOp>,
+        ConvertUnary<tl::TanhOp, hivm::VTanhOp>,
         // Reduce
         ConvertReduce,
         // Sync / debug

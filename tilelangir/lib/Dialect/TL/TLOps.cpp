@@ -412,3 +412,11 @@ LogicalResult ReduceOp::verify() {
 LogicalResult CosOp::verify() {
   return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
 }
+
+LogicalResult SinOp::verify() {
+  return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
+}
+
+LogicalResult TanhOp::verify() {
+  return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
+}

@@ -71,7 +71,7 @@ hivm::ReduceOperation convertReduceMode(tl::ReduceMode mode) {
   }
   return hivm::ReduceOperation::sum;
 }
-  
+
 hivm::PIPE convertPipe(tl::Pipe pipe) {
   switch (pipe) {
   case tl::Pipe::PIPE_S:
@@ -202,7 +202,7 @@ struct ConvertCast : public OpConversionPattern<tl::CastOp> {
     rewriter.replaceOpWithNewOp<hivm::VCastOp>(
         op, TypeRange{}, ValueRange{adaptor.getSrc()},
         ValueRange{adaptor.getDst()}, roundModeAttr, castAttr);
-     return success();
+    return success();
   }
 };
 
@@ -215,7 +215,7 @@ struct ConvertShr : public OpConversionPattern<tl::ShrOp> {
     rewriter.replaceOpWithNewOp<hivm::VShROp>(
         op, TypeRange{}, ValueRange{adaptor.getLhs(), adaptor.getRhs()},
         ValueRange{adaptor.getOut()}, adaptor.getRoundAttr());
-     return success();
+    return success();
   }
 };
 
@@ -256,10 +256,10 @@ struct ConvertReduce : public OpConversionPattern<tl::ReduceOp> {
     rewriter.replaceOpWithNewOp<hivm::VReduceOp>(
         op, TypeRange{}, adaptor.getSrc(), ValueRange{adaptor.getDst()}, arith,
         adaptor.getReduceDimsAttr());
-        return success();
+    return success();
   }
 };
-  
+
 struct ConvertVErf : public OpConversionPattern<tl::VErfOp> {
   using OpConversionPattern::OpConversionPattern;
 
@@ -330,7 +330,7 @@ struct ConvertVErf : public OpConversionPattern<tl::VErfOp> {
         loc, TypeRange{}, ValueRange{tmp, twoOverSqrtPi}, ValueRange{dst});
 
     rewriter.eraseOp(op);
-       return success();
+    return success();
   }
 };
 struct ConvertPad : public OpConversionPattern<tl::PadOp> {
@@ -343,7 +343,7 @@ struct ConvertPad : public OpConversionPattern<tl::PadOp> {
         op, TypeRange{}, adaptor.getSrc(), adaptor.getDst(),
         adaptor.getPadValue(), adaptor.getLow(), adaptor.getHigh(),
         adaptor.getStaticLow(), adaptor.getStaticHigh());
-      return success();
+    return success();
   }
 };
 struct ConvertFlip : public OpConversionPattern<tl::FlipOp> {
@@ -466,7 +466,7 @@ struct ConvertSyncBlockSet : public OpConversionPattern<tl::SyncBlockSetOp> {
     return success();
   }
 };
-  
+
 struct ConvertVSigmoid : public OpConversionPattern<tl::VSigmoidOp> {
   using OpConversionPattern::OpConversionPattern;
 
@@ -517,7 +517,7 @@ struct ConvertTranspose : public OpConversionPattern<tl::TransposeOp> {
     return success();
   }
 };
-    struct ConvertGather : public OpConversionPattern<tl::GatherOp> {
+struct ConvertGather : public OpConversionPattern<tl::GatherOp> {
   using OpConversionPattern::OpConversionPattern;
 
   LogicalResult
@@ -526,7 +526,7 @@ struct ConvertTranspose : public OpConversionPattern<tl::TransposeOp> {
     rewriter.replaceOpWithNewOp<hivm::VGatherOp>(
         op, TypeRange{}, adaptor.getSrc(), adaptor.getIndices(),
         adaptor.getDst());
-        return success();
+    return success();
   }
 };
 struct ConvertSetFlag : public OpConversionPattern<tl::SetFlagOp> {
@@ -544,7 +544,7 @@ struct ConvertSetFlag : public OpConversionPattern<tl::SetFlagOp> {
     return success();
   }
 };
-  
+
 struct ConvertAtomicAdd : public OpConversionPattern<tl::AtomicAddOp> {
   using OpConversionPattern::OpConversionPattern;
 
@@ -557,7 +557,7 @@ struct ConvertAtomicAdd : public OpConversionPattern<tl::AtomicAddOp> {
     return success();
   }
 };
-  
+
 template <typename TLOpT, typename HIVMOpT>
 struct ConvertUnary : public OpConversionPattern<TLOpT> {
   using OpConversionPattern<TLOpT>::OpConversionPattern;
@@ -588,7 +588,7 @@ struct ConvertWaitFlag : public OpConversionPattern<tl::WaitFlagOp> {
     return success();
   }
 };
-  
+
 struct ConvertConcat : public OpConversionPattern<tl::ConcatOp> {
   using OpConversionPattern::OpConversionPattern;
 
@@ -665,6 +665,18 @@ struct ConvertSort : public OpConversionPattern<tl::SortOp> {
   }
 };
 
+struct ConvertStoreNz2nd : public OpConversionPattern<tl::StoreNz2ndOp> {
+  using OpConversionPattern<tl::StoreNz2ndOp>::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(tl::StoreNz2ndOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    rewriter.replaceOpWithNewOp<hivm::NZ2NDOp>(
+        op, TypeRange{}, adaptor.getSrc(), adaptor.getDst());
+    return success();
+  }
+};
+
 struct ConvertSyncBlockWait : public OpConversionPattern<tl::SyncBlockWaitOp> {
   using OpConversionPattern::OpConversionPattern;
 
@@ -694,6 +706,26 @@ struct ConvertPrint : public OpConversionPattern<tl::PrintOp> {
     rewriter.replaceOpWithNewOp<hivm::DebugOp>(op, "print", op.getPrefix(),
                                                op.getHex(), adaptor.getSrc(),
                                                hivm::TCoreTypeAttr{});
+    return success();
+  }
+};
+
+struct ConvertStoreFixpipe : public OpConversionPattern<tl::StoreFixpipeOp> {
+  using OpConversionPattern<tl::StoreFixpipeOp>::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(tl::StoreFixpipeOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    MLIRContext *ctx = rewriter.getContext();
+    UnitAttr enableNz2nd =
+        adaptor.getEnableNz2nd() ? rewriter.getUnitAttr() : UnitAttr();
+    auto preRelu = hivm::FixpipePreReluModeAttr::get(
+        ctx, static_cast<hivm::FixpipePreReluMode>(adaptor.getPreReluMode()));
+    auto channelSplit = rewriter.getBoolAttr(adaptor.getChannelSplit());
+
+    rewriter.replaceOpWithNewOp<hivm::FixpipeOp>(
+        op, TypeRange{}, adaptor.getSrc(), adaptor.getOut(), enableNz2nd,
+        /*pre_quant=*/nullptr, preRelu, channelSplit);
     return success();
   }
 };
@@ -738,7 +770,7 @@ struct ConvertTLToHIVMPass : impl::ConvertTLToHIVMBase<ConvertTLToHIVMPass> {
       return converter.isLegal(op.getOperandTypes());
     });
 
-        RewritePatternSet patterns(ctx);
+    RewritePatternSet patterns(ctx);
     patterns.add<
         // Memory / data movement
         ConvertAlloc, ConvertCopy, ConvertVBitcast, ConvertReshape,
@@ -747,8 +779,7 @@ struct ConvertTLToHIVMPass : impl::ConvertTLToHIVMBase<ConvertTLToHIVMPass> {
         ConvertTranspose, ConvertGather, ConvertPad, ConvertFlip, ConvertSort,
         ConvertConcat, ConvertArange,
         // Elementwise binary
-        ConvertAdd, ConvertSub,
-        ConvertBinary<tl::MulOp, hivm::VMulOp>,
+        ConvertAdd, ConvertSub, ConvertBinary<tl::MulOp, hivm::VMulOp>,
         ConvertBinary<tl::DivOp, hivm::VDivOp>,
         ConvertBinary<tl::MaxOp, hivm::VMaxOp>,
         ConvertBinary<tl::MinOp, hivm::VMinOp>,
@@ -759,8 +790,7 @@ struct ConvertTLToHIVMPass : impl::ConvertTLToHIVMBase<ConvertTLToHIVMPass> {
         // Shifts / cast
         ConvertShr, ConvertShl, ConvertCast,
         // Elementwise unary
-        ConvertVErf, ConvertVSigmoid,
-        ConvertUnary<tl::VReluOp, hivm::VReluOp>,
+        ConvertVErf, ConvertVSigmoid, ConvertUnary<tl::VReluOp, hivm::VReluOp>,
         ConvertUnary<tl::CosOp, hivm::VCosOp>,
         ConvertUnary<tl::LnOp, hivm::VLnOp>,
         ConvertUnary<tl::ExpOp, hivm::VExpOp>,
@@ -768,14 +798,16 @@ struct ConvertTLToHIVMPass : impl::ConvertTLToHIVMBase<ConvertTLToHIVMPass> {
         ConvertUnary<tl::RsqrtOp, hivm::VRsqrtOp>,
         ConvertUnary<tl::SqrtOp, hivm::VSqrtOp>,
         ConvertUnary<tl::AbsOp, hivm::VAbsOp>,
-        ConvertUnary<tl::NotOp, hivm::VNotOp>,
+        ConvertUnary<tl::NotOp, hivm::VNotOp>, ConvertStoreNz2nd,
+        ConvertStoreFixpipe,
         // Reduce
         ConvertReduce,
         // Sync / debug
         ConvertPipeBarrier, ConvertSyncBlockSet, ConvertSyncBlockWait,
-        ConvertSetFlag, ConvertWaitFlag, ConvertPrint>(converter, ctx); 
-    
-    populateFunctionOpInterfaceTypeConversionPattern<func::FuncOp>(patterns, converter);
+        ConvertSetFlag, ConvertWaitFlag, ConvertPrint>(converter, ctx);
+
+    populateFunctionOpInterfaceTypeConversionPattern<func::FuncOp>(patterns,
+                                                                   converter);
     populateReturnOpTypeConversionPattern(patterns, converter);
 
     if (failed(applyPartialConversion(getOperation(), target,
@@ -786,8 +818,6 @@ struct ConvertTLToHIVMPass : impl::ConvertTLToHIVMBase<ConvertTLToHIVMPass> {
     rewriteCoreTypeAttrs(getOperation());
   }
 };
-
-   
 
 } // namespace
 

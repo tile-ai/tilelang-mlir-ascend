@@ -157,7 +157,7 @@ def TL_CastOp : TL_Op<"cast", [
       "`ins` `(` $src `)` `outs` `(` $dst `)` `round_mode` `(` $round_mode `)` attr-dict `:` type($src) `,` type($dst)";
   let hasVerifier = 1;
 }
-  
+
 def TL_ShrOp : TL_Op<"shr", [
     MemoryEffects<[MemRead, MemWrite]>,
     AllTypesMatch<["lhs", "rhs", "out"]>
@@ -340,7 +340,7 @@ def TL_VReluOp : TL_UnaryOp<"vrelu"> {
       tl.vrelu %src, %dst : memref<64xf32>
   }];
 }
- 
+
 def TL_CosOp : TL_UnaryOp<"cos"> {
   let summary = "Elementwise cosine of a tile buffer";
   let description = [{
@@ -453,8 +453,8 @@ def TL_VErfOp : TL_Op<"verf", [
     let assemblyFormat =
       "`ins` `(` $src `)` `outs` `(` $dst `)` attr-dict `:` type($src)";
   let hasVerifier = 1;
-}  
- 
+}
+
 def TL_PadOp : TL_Op<"pad", [MemoryEffects<[MemRead, MemWrite]>,
     AttrSizedOperandSegments]> {
   let summary = "Pad a tile buffer along one dimension";
@@ -564,7 +564,7 @@ def TL_PowOp : TL_BinaryOp<"pow"> {
   let summary = "Elementwise power of two tile buffers";
   let description = [{ Destination-style vector pow: out = pow(lhs, rhs). Lowers to hivm.hir.vpow, which requires i32 operands. }];
 }
-  
+
 def TL_XorOp : TL_BinaryOp<"xor"> {
   let summary = "Elementwise bitwise XOR of two tile buffers";
   let description = [{ Destination-style vector xor: out = lhs ^ rhs. }];
@@ -574,7 +574,7 @@ def TL_OrOp : TL_BinaryOp<"or"> {
   let summary = "Elementwise bitwise OR of two tile buffers";
   let description = [{ Destination-style vector or: out = lhs | rhs. }];
 }
-  
+
 def TL_AndOp : TL_BinaryOp<"and"> {
   let summary = "Elementwise bitwise AND of two tile buffers";
   let description = [{ Destination-style vector and: out = lhs & rhs. }];
@@ -600,5 +600,33 @@ def TL_ReshapeOp : TL_Op<"reshape", [Pure]> {
 }
 
 
-#endif // TILELANGIR_DIALECT_TL_TLOPS_TD
+def TL_StoreNz2ndOp : TL_UnaryOp<"store_nz2nd"> {
+  let summary = "Store a tile buffer from NZ (fractal) format to ND format";
+  let description = [{
+    Destination-style NZ2ND store: out = nz2nd(src).
+    Lowers to hivm.hir.nz2nd.
+  }];
+}
 
+def TL_StoreFixpipeOp : TL_Op<"store_fixpipe", [
+  MemoryEffects<[MemRead, MemWrite]>
+]> {
+  let summary = "Store a tile buffer from L0C via the fixpipe pipeline";
+  let description = [{
+    Destination-style fixpipe store: out = fixpipe(src), with optional
+    NZ2ND layout conversion, channel split, and pre-ReLU post-processing.
+    src and out may differ in element type (fixpipe pre-quant).
+    Lowers to hivm.hir.fixpipe.
+  }];
+  let arguments = (ins AnyMemRef:$src, AnyMemRef:$out,
+                       DefaultValuedAttr<BoolAttr, "false">:$enable_nz2nd,
+                       DefaultValuedAttr<BoolAttr, "false">:$channel_split,
+                       DefaultValuedAttr<I32Attr, "0">:$pre_relu_mode);
+  let assemblyFormat = [{
+    `ins` `(` $src `)` `outs` `(` $out `)` attr-dict
+      `:` type($src) `->` type($out)
+  }];
+  let hasVerifier = 1;
+}
+
+#endif // TILELANGIR_DIALECT_TL_TLOPS_TD

@@ -412,3 +412,18 @@ LogicalResult ReduceOp::verify() {
 LogicalResult CosOp::verify() {
   return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
 }
+
+LogicalResult StoreNz2ndOp::verify() {
+  return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
+}
+
+LogicalResult StoreFixpipeOp::verify() {
+  auto srcType = llvm::cast<MemRefType>(getSrc().getType());
+  auto outType = llvm::cast<MemRefType>(getOut().getType());
+  if (srcType.getShape() != outType.getShape())
+    return emitOpError("src and out must have matching shapes");
+  int32_t mode = getPreReluMode();
+  if (mode < 0 || mode > 3)
+    return emitOpError("pre_relu_mode must be in [0, 3]");
+  return success();
+}

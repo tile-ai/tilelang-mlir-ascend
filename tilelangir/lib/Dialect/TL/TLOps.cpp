@@ -412,3 +412,15 @@ LogicalResult ReduceOp::verify() {
 LogicalResult CosOp::verify() {
   return verifyElementwiseUnary(getOperation(), getSrc(), getDst());
 }
+
+LogicalResult CumsumOp::verify() {
+  if (failed(verifyElementwiseUnary(getOperation(), getSrc(), getOut())))
+    return failure();
+  auto srcType = llvm::cast<MemRefType>(getSrc().getType());
+  int64_t rank = srcType.getRank();
+  for (int64_t dim : getCumDims()) {
+    if (dim < 0 || dim >= rank)
+      return emitOpError("cum_dims entry out of bounds for src rank");
+  }
+  return success();
+}

@@ -114,6 +114,8 @@ private:
   template <typename TLOpT, typename NpuirOpT>
   void EmitUnaryVariadic(const CallNode *op);
 
+  void EmitCumsum(const CallNode *op);
+
   mlir::MLIRContext context_;
   mlir::OpBuilder builder_;
   mlir::ModuleOp module_;
